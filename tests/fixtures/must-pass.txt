@@ -1,0 +1,79 @@
+# Must-pass corpus (rc-10). Clean infra and work-noun lines must not block
+# and must not warn. A must-pass false positive is a block or a warning.
+Tier 1 support for the kubernetes platform.
+Tier 2 support on the helpdesk.
+Tier 3 support for the platform.
+Tier 4 support for on-call rotations.
+Tier 5 support for the platform.
+Tier 5 engineer on the platform.
+Ran t3.medium instances in the platform account.
+Ran t3-medium instances in the platform account.
+Tickets cleared after the incident.
+cleared the backlog
+Cleared 2,000 tickets
+cleared prior tickets
+cleared alerts during the incident.
+cleared blockers before the launch.
+bugs being cleared from the backlog
+items being cleared through customs
+between 180k and 200k req/s
+180 to 200 thousand requests
+Managed 12,000 Kubernetes nodes.
+12,000 to 15,000 nodes
+Ported the service from JS to TS.
+payment service handling $10M/day
+target 99.9 SLO
+ctc of 50 pods
+Cut AWS spend by $400k
+Managed a $5,000 budget
+Built a 401k salary-deferral calculator
+between 100k and 200k ms
+The Q3 roadmap for the platform.
+Quality review of the Q board.
+The L-shaped rack in the lab.
+SQL queries on the L cluster.
+Ran t3.medium instances in a platform engineering role.
+between 100k and 200k GB
+10k to 20k users
+100 to 200k pods
+100k to 200k Gbps
+Integrated the app with Secret Manager
+Worked with secret rotation in Vault
+Built tooling with secret scanning
+holds secret keys in KMS
+Obtained secret values from Vault
+Held a Q&A session for 200 engineers
+active Q&A forum
+current Q results
+Worked with secret manager in the platform.
+Worked with secret rotation in the platform.
+Worked with secret scanning in the platform.
+Worked with secret key in the platform.
+Worked with secret keys in the platform.
+Worked with secret value in the platform.
+Worked with secret values in the platform.
+Worked with secret store in the platform.
+Worked with secret management in the platform.
+Worked with secret sharing in the platform.
+Worked with secret detection in the platform.
+Worked with secret engine in the platform.
+Worked with secret file in the platform.
+Worked with secret files in the platform.
+Worked with secret env in the platform.
+Worked with secret vars in the platform.
+Worked with secret token in the platform.
+Worked with secret tokens in the platform.
+Worked with secret sprawl in the platform.
+Integrated the app with secret management
+Built tooling with secret detection
+holds secret tokens in KMS
+Obtained secret files from Vault
+Held a Q/A session for the platform team.
+active Q/A forum
+CI with secret scanning
+current Q roadmap
+holds Q items
+hourly 100 GB backups
+hourly 12 jobs
+hourly 12 backups
+Handled 12,000 to 15,000 services.

@@ -1,0 +1,17 @@
+{
+  "name": "Jobbar Capture",
+  "short_name": "Jobbar",
+  "description": "Land voice, photo, PDF, or file into your Jobbar inbox. Process in the lab.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f1ea",
+  "theme_color": "#0d5c3d",
+  "icons": [
+    {
+      "src": "/",
+      "sizes": "any",
+      "type": "text/html",
+      "purpose": "any"
+    }
+  ]
+}

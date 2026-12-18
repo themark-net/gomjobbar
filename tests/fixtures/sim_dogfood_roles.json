@@ -1,0 +1,20 @@
+[
+  {
+    "id": "job-sim-platform-001",
+    "title": "Staff Platform Engineer",
+    "company": "Example Corp",
+    "url": "https://example.com/jobs/sim-platform-001",
+    "source_url": "https://example.com/jobs/sim-platform-001",
+    "description": "Build and operate Kubernetes platforms, CI/CD, and observability for Example Corp's product fleet. You will own multi-cluster reliability, developer velocity, and the paved road for 50+ services.\n\nWhy this company: we run a remote-first platform org that treats infrastructure as a product. Tell us about a time you led an incident from detection through RCA.\n\nCompensation is competitive for Staff-level platform work. Candidates must have work authorization / be eligible to work without visa sponsorship for this simulation posting.",
+    "requirements": "5+ years platform or SRE; Kubernetes; Python or Go; Linux; observability (metrics/logs/traces); incident leadership. Terraform or Ansible a plus. Why join: you will set the standard for how Example Corp ships."
+  },
+  {
+    "id": "job-sim-sre-002",
+    "title": "Senior Site Reliability Engineer",
+    "company": "Northwind Labs",
+    "url": "https://example.org/jobs/sim-sre-002",
+    "source_url": "https://example.org/jobs/sim-sre-002",
+    "description": "On-call for Kubernetes platform reliability at Northwind Labs. Reduce toil, improve p99 latency, and coach the on-call rotation. Strong Python and Linux required. Why this role: you will pair platform engineering with SRE practice, not ticket-only ops.\n\nTell us about a time you cut deploy time or restored a degraded fleet. Work authorization required. Salary / compensation expectations will be discussed after Fit review (simulation only — never submit).",
+    "requirements": "4+ years SRE or platform; Kubernetes; Python; on-call; incident response; CI/CD. Observability experience expected."
+  }
+]

@@ -1,0 +1,185 @@
+{
+  "name": "Alex Example",
+  "email": "alex@example.com",
+  "skills": [
+    {"name": "Python", "category": "technical", "proficiency": "advanced", "years_used": 8},
+    {"name": "Kubernetes", "category": "technical", "proficiency": "advanced", "years_used": 5},
+    {"name": "Linux", "category": "technical", "proficiency": "advanced", "years_used": 10},
+    {"name": "Observability", "category": "technical", "proficiency": "intermediate", "years_used": 4},
+    {"name": "CI/CD", "category": "technical", "proficiency": "advanced", "years_used": 6},
+    {"name": "Ansible", "category": "technical", "proficiency": "intermediate", "years_used": 3},
+    {"name": "Terraform", "category": "technical", "proficiency": "intermediate", "years_used": 3},
+    {"name": "Incident Response", "category": "technical", "proficiency": "advanced", "years_used": 5}
+  ],
+  "experiences": [
+    {
+      "title": "Senior Platform Engineer",
+      "company": "Acme Labs",
+      "location": "Remote",
+      "start_date": "2021-01",
+      "end_date": null,
+      "current": true,
+      "description": "Owned cluster platform and CI/CD for 50+ services. Multi-cluster Kubernetes, deploy pipelines, and observability.",
+      "achievements": [
+        "Cut deploy time 40% by consolidating pipelines",
+        "Ran multi-cluster Kubernetes for 50+ services",
+        "Led p99 latency work on the API gateway with Grafana coverage"
+      ],
+      "skills": ["Python", "Kubernetes", "CI/CD", "Observability"]
+    },
+    {
+      "title": "Site Reliability Engineer",
+      "company": "Northwind Labs",
+      "location": "Remote",
+      "start_date": "2018-03",
+      "end_date": "2020-12",
+      "current": false,
+      "description": "On-call for platform reliability, incident bridges, and toil reduction on Linux fleets.",
+      "achievements": [
+        "Owned the P1 incident bridge for a 14-hour storage outage and wrote the RCA",
+        "Automated node repair with Ansible, cutting repeat pages by half"
+      ],
+      "skills": ["Linux", "Ansible", "Incident Response", "Python"]
+    },
+    {
+      "title": "Systems Engineer",
+      "company": "Contoso Research",
+      "location": "Example City",
+      "start_date": "2016-06",
+      "end_date": "2018-02",
+      "current": false,
+      "description": "Linux systems, lab clusters, and internal CI for research workloads.",
+      "achievements": [
+        "Stood up a 3-node Ceph lab used by two research groups",
+        "Documented the paved-road image so new hires could boot a workstation in a day"
+      ],
+      "skills": ["Linux", "Ceph", "CI/CD"]
+    }
+  ],
+  "education": [
+    {
+      "institution": "State University",
+      "degree": "BSc",
+      "field": "Computer Science",
+      "start_date": "2012",
+      "end_date": "2016"
+    }
+  ],
+  "raw_catches": [
+    {
+      "ts": "2026-06-01T12:00:00+00:00",
+      "message_id": "sim-catch-obs@example.com",
+      "subject": "shipped observability dashboard",
+      "body": "Delivered Grafana dashboards covering p99 latency for the API gateway. Used by the on-call rotation starting this week.",
+      "from": "Alex Example <alex@example.com>",
+      "to": "catchbox@example.com",
+      "has_attachments": false
+    },
+    {
+      "ts": "2026-06-15T09:30:00+00:00",
+      "message_id": "sim-catch-ceph@example.com",
+      "subject": "setup ceph cluster for labs",
+      "body": "Configured 3-node Ceph for the research lab. Ansible playbooks in the internal git. Notes for the journal.",
+      "from": "Alex Example <alex@example.com>",
+      "to": "catchbox@example.com",
+      "has_attachments": false
+    },
+    {
+      "ts": "2026-09-10T08:15:00+00:00",
+      "message_id": "sim-catch-job-platform@example.com",
+      "subject": "Fw: Staff Platform Engineer at Example Corp",
+      "body": "Forwarded job alert (simulation dummy — not a live posting).\n\nStaff Platform Engineer — Example Corp\nRemote. Kubernetes, Python, Linux, observability. Own CI/CD and reliability.\n\nApply: https://example.com/jobs/sim-platform-001\n\nWhy this company blurb is in the posting body for Asks signals.",
+      "from": "LinkedIn <jobs-listings@example.com>",
+      "to": "catchbox@example.com",
+      "has_attachments": false
+    },
+    {
+      "ts": "2026-09-12T16:40:00+00:00",
+      "message_id": "sim-catch-job-sre@example.com",
+      "subject": "Fw: Senior Site Reliability Engineer — Northwind Labs",
+      "body": "Another dummy job-forward for the sim pack.\n\nSenior SRE at Northwind Labs. On-call, Kubernetes, Python.\nhttps://example.org/jobs/sim-sre-002\n\nTell us about a time you led an incident. Work authorization required.",
+      "from": "Alex Example <alex@example.com>",
+      "to": "catchbox@example.com",
+      "has_attachments": false
+    }
+  ],
+  "raw_text": "Alex Example\nSenior Platform Engineer at Acme Labs\nPython, Kubernetes, Linux, Observability, CI/CD",
+  "last_distill": "2026-09-16T12:00:00+00:00",
+  "job_leads": [
+    {
+      "id": "job-sim-platform-001",
+      "source_url": "https://example.com/jobs/sim-platform-001",
+      "url": "https://example.com/jobs/sim-platform-001",
+      "title": "Staff Platform Engineer",
+      "company": "Example Corp",
+      "description": "Build and operate Kubernetes platforms, CI/CD, and observability for Example Corp's product fleet. You will own multi-cluster reliability, developer velocity, and the paved road for 50+ services.\n\nWhy this company: we run a remote-first platform org that treats infrastructure as a product. Tell us about a time you led an incident from detection through RCA.\n\nCompensation is competitive for Staff-level platform work. Candidates must have work authorization / be eligible to work without visa sponsorship for this simulation posting.",
+      "requirements": "5+ years platform or SRE; Kubernetes; Python or Go; Linux; observability (metrics/logs/traces); incident leadership. Terraform or Ansible a plus. Why join: you will set the standard for how Example Corp ships.",
+      "source": "catchbox",
+      "caught_ts": "2026-09-10T08:15:00+00:00",
+      "from_catch_subject": "Fw: Staff Platform Engineer at Example Corp",
+      "load_status": "success"
+    },
+    {
+      "id": "job-sim-sre-002",
+      "source_url": "https://example.org/jobs/sim-sre-002",
+      "url": "https://example.org/jobs/sim-sre-002",
+      "title": "Senior Site Reliability Engineer",
+      "company": "Northwind Labs",
+      "description": "On-call for Kubernetes platform reliability at Northwind Labs. Reduce toil, improve p99 latency, and coach the on-call rotation. Strong Python and Linux required. Why this role: you will pair platform engineering with SRE practice, not ticket-only ops.\n\nTell us about a time you cut deploy time or restored a degraded fleet. Work authorization required. Salary / compensation expectations will be discussed after Fit review (simulation only — never submit).",
+      "requirements": "4+ years SRE or platform; Kubernetes; Python; on-call; incident response; CI/CD. Observability experience expected.",
+      "source": "catchbox",
+      "caught_ts": "2026-09-12T16:40:00+00:00",
+      "from_catch_subject": "Fw: Senior Site Reliability Engineer — Northwind Labs",
+      "load_status": "success"
+    }
+  ],
+  "sticky_categories": [
+    {"id": "cat_whyus", "name": "why-us", "created_from": "sim-dogfood", "created_at": "2026-09-16T12:00:00+00:00"},
+    {"id": "cat_workauth", "name": "work-auth", "created_from": "sim-dogfood", "created_at": "2026-09-16T12:00:00+00:00"},
+    {"id": "cat_comp", "name": "compensation", "created_from": "sim-dogfood", "created_at": "2026-09-16T12:00:00+00:00"},
+    {"id": "cat_behavioral", "name": "behavioral", "created_from": "sim-dogfood", "created_at": "2026-09-16T12:00:00+00:00"}
+  ],
+  "sticky_answers": [
+    {
+      "id": "sty_whyus",
+      "prompt_fingerprint": "why this company",
+      "prompt_text": "Why this company?",
+      "answer_text": "Example Corp's multi-cluster platform matches the work I did at Acme Labs: consolidating CI/CD, owning observability, and treating infrastructure as a product. I want to apply that paved-road practice at Staff scope.",
+      "category_id": "cat_whyus",
+      "tags": ["why-us", "platform"],
+      "source_ask_ids": [],
+      "updated_at": "2026-09-16T12:00:00+00:00"
+    },
+    {
+      "id": "sty_workauth",
+      "prompt_fingerprint": "work authorization visa",
+      "prompt_text": "Work authorization / visa?",
+      "answer_text": "Authorized to work in Exampleland. No visa sponsorship needed (simulation dummy — not real PII).",
+      "category_id": "cat_workauth",
+      "tags": ["work-auth"],
+      "source_ask_ids": [],
+      "updated_at": "2026-09-16T12:00:00+00:00"
+    },
+    {
+      "id": "sty_comp",
+      "prompt_fingerprint": "salary compensation expectations",
+      "prompt_text": "Salary / compensation expectations?",
+      "answer_text": "Flexible; market rate for Staff platform in a remote-friendly org. Happy to discuss after Fit (simulation — never submit).",
+      "category_id": "cat_comp",
+      "tags": ["compensation"],
+      "source_ask_ids": [],
+      "updated_at": "2026-09-16T12:00:00+00:00"
+    },
+    {
+      "id": "sty_behavioral",
+      "prompt_fingerprint": "tell me about a time behavioral",
+      "prompt_text": "Tell me about a time (behavioral)",
+      "answer_text": "When p99 latency spiked on the API gateway, I led the incident, shipped Grafana coverage, and later cut deploy time 40% by consolidating pipelines so the same class of change could not hide in five CI systems.",
+      "category_id": "cat_behavioral",
+      "tags": ["behavioral", "incident"],
+      "source_ask_ids": [],
+      "updated_at": "2026-09-16T12:00:00+00:00"
+    }
+  ],
+  "asks": []
+}

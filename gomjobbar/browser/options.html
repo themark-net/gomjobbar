@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Gom-Jobbar fills</title>
+  <style>
+    body { font: 15px/1.4 sans-serif; max-width: 36rem; margin: 2rem auto; color: #1c1a16; }
+    label { display: block; margin-top: 1rem; font-weight: 650; }
+    input { width: 100%; margin-top: 0.3rem; padding: 0.4rem; }
+    button { margin-top: 1rem; padding: 0.45rem 0.8rem; }
+    p { color: #5b6770; }
+  </style>
+</head>
+<body>
+  <h1>Gom-Jobbar fills</h1>
+  <p>Click the toolbar icon on an application page. The extension pre-fills saved fields and records edits. It never submits.</p>
+  <label>Land origin
+    <input id="origin" value="http://127.0.0.1:8765" />
+  </label>
+  <label>Land token
+    <input id="token" type="password" autocomplete="off" />
+  </label>
+  <button id="save" type="button">Save</button>
+  <p id="note"></p>
+  <script src="options.js"></script>
+</body>
+</html>

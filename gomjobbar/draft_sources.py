@@ -1,0 +1,278 @@
+"""Roles and saved answers that match one posting.
+
+The tailored draft is built from these, not from the whole journal.
+Opaque ids (Workday option values) are not answers.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import urlparse
+
+from .term_scan import answer_is_restricted, text_has_banned_term
+
+_WORD = re.compile(r"[a-z0-9+#]{4,}")
+_OPAQUE = re.compile(r"^[0-9a-f-]{16,}$", re.I)
+_STOP = {
+    "with",
+    "from",
+    "this",
+    "that",
+    "your",
+    "have",
+    "will",
+    "role",
+    "team",
+    "work",
+    "years",
+    "experience",
+    "using",
+    "including",
+}
+_TRIVIAL = {"yes", "no", "true", "false", "y", "n", "on"}
+
+
+def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) -> dict[str, Any]:
+    journal = journal or {}
+    job = job or {}
+    roles = matching_roles(journal, job)
+    answers = matching_answers(journal, job)
+    skills = matching_skill_names(journal, job)
+    lines = [
+        "Use only these matching roles and saved answers.",
+        "Do not invent other employers, projects, or skills.",
+    ]
+    if roles:
+        lines.append("\nMatching roles:")
+        for exp in roles:
+            lines.append(_role_line(exp))
+    else:
+        lines.append("\nNo journal role matches this posting.")
+    if skills:
+        lines.append("\nSkills already in the journal and named by the posting: " + ", ".join(skills))
+    if answers:
+        lines.append("\nSaved answers for this posting:")
+        for answer in answers:
+            lines.append(f"- {answer['label']}: {answer['value']}")
+    text = "\n".join(lines).strip()
+    return {
+        "roles": roles,
+        "answers": answers,
+        "skills": skills,
+        "text": text,
+        "restricted_source": model_input_restricted_source(roles, answers, skills),
+    }
+
+
+def model_input_restricted_source(
+    roles: list[dict[str, Any]], answers: list[dict[str, str]], skills: list[str]
+) -> str:
+    """Scan journal text before it can reach a model (Decision 0030).
+
+    Returns "model_input" when a matching role, skill, or saved answer is
+    restricted. Callers make no model call and stop with a recovery line.
+    """
+    parts = [_role_line(exp) for exp in roles]
+    parts.extend(_role_blob(exp) for exp in roles)
+    parts.extend(skills)
+    parts.extend(f"{row['label']}: {row['value']}" for row in answers)
+    for part in parts:
+        if part and text_has_banned_term(part):
+            return "model_input"
+    return ""
+
+
+def append_role(journal: dict[str, Any], *, title: str, company: str = "") -> dict[str, Any]:
+    """Add one role to the journal. Same title and company is left as-is."""
+    clean_title = " ".join((title or "").split())
+    clean_company = " ".join((company or "").split())
+    if len(clean_title) < 2:
+        return {"ok": False, "error": "Name the role."}
+    experiences = [row for row in (journal.get("experiences") or []) if isinstance(row, dict)]
+    for exp in experiences:
+        same_title = str(exp.get("title") or "").strip().lower() == clean_title.lower()
+        same_company = str(exp.get("company") or "").strip().lower() == clean_company.lower()
+        if same_title and same_company:
+            return {"ok": True, "created": False}
+    experiences.append(
+        {
+            "title": clean_title,
+            "company": clean_company,
+            "current": True,
+            "description": "",
+            "achievements": [],
+            "skills": [],
+        }
+    )
+    journal["experiences"] = experiences
+    return {"ok": True, "created": True}
+
+
+def role_needs_sentence(exp: dict[str, Any] | None) -> bool:
+    """True when a role has neither a description nor an achievement."""
+    if not isinstance(exp, dict):
+        return False
+    if str(exp.get("description") or "").strip():
+        return False
+    return not any(str(item).strip() for item in (exp.get("achievements") or []))
+
+
+def first_role_needing_sentence(journal: dict[str, Any] | None, job: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The first matching role that still has no sentence.
+
+    Returns nothing when any matching role already has a description or an achievement.
+    """
+    roles = matching_roles(journal or {}, job or {})
+    if not roles or any(not role_needs_sentence(exp) for exp in roles):
+        return None
+    return roles[0]
+
+
+def set_role_sentence(
+    journal: dict[str, Any],
+    *,
+    title: str,
+    company: str = "",
+    sentence: str,
+) -> dict[str, Any]:
+    """Store one sentence on the matching role's description."""
+    text = " ".join((sentence or "").split())
+    if len(text) < 8:
+        return {"ok": False, "error": "Add a sentence about what you did."}
+    want_title = " ".join((title or "").split()).lower()
+    want_company = " ".join((company or "").split()).lower()
+    for exp in journal.get("experiences") or []:
+        if not isinstance(exp, dict):
+            continue
+        same_title = str(exp.get("title") or "").strip().lower() == want_title
+        same_company = str(exp.get("company") or "").strip().lower() == want_company
+        if same_title and same_company:
+            exp["description"] = text
+            return {"ok": True}
+    return {"ok": False, "error": "That role is not on the journal."}
+
+
+def matching_roles(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+    posting = _tokens(_posting_text(job)) - _STOP
+    if not posting:
+        return []
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    for exp in journal.get("experiences") or []:
+        if not isinstance(exp, dict):
+            continue
+        overlap = _tokens(_role_blob(exp)) & posting
+        if not overlap:
+            continue
+        ranked.append((len(overlap), exp))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return [exp for _, exp in ranked[:6]]
+
+
+def matching_answers(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, str]]:
+    posting = _posting_text(job).lower()
+    posting_tokens = _tokens(posting) - _STOP
+    url = str(job.get("source_url") or job.get("url") or "").strip()
+    host = ""
+    if url:
+        try:
+            host = (urlparse(url).hostname or "").lower()
+        except Exception:
+            host = ""
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def add(label: Any, value: Any, *, force: bool = False) -> None:
+        clean_label = " ".join(str(label or "").split())[:180]
+        clean_value = " ".join(str(value or "").split())[:500]
+        if not clean_label or not clean_value:
+            return
+        if clean_value.lower() in _TRIVIAL or _OPAQUE.match(clean_value):
+            return
+        if answer_is_restricted(clean_label, clean_value):
+            return
+        key = clean_label.lower()
+        if key in seen:
+            return
+        mentioned = force or key in posting or bool(_tokens(clean_label) & posting_tokens)
+        if not mentioned:
+            return
+        seen.add(key)
+        rows.append({"label": clean_label, "value": clean_value})
+
+    for app in journal.get("applications") or []:
+        if not isinstance(app, dict) or not _application_matches(app, url, host):
+            continue
+        for page in app.get("pages") or []:
+            if not isinstance(page, dict):
+                continue
+            for field in page.get("fields") or []:
+                if isinstance(field, dict):
+                    add(field.get("label"), field.get("value"), force=True)
+    for fill in journal.get("field_fills") or []:
+        if isinstance(fill, dict):
+            add(fill.get("label"), fill.get("value"))
+    return rows[:12]
+
+
+def matching_skill_names(journal: dict[str, Any], job: dict[str, Any]) -> list[str]:
+    posting = _posting_text(job).lower()
+    names: list[str] = []
+    seen: set[str] = set()
+    raw_skills = journal.get("skills") or []
+    if not isinstance(raw_skills, list):
+        return []
+    for raw in raw_skills:
+        name = raw.get("name") if isinstance(raw, dict) else raw
+        clean = " ".join(str(name or "").split())
+        key = clean.lower()
+        if len(key) < 2 or key in seen:
+            continue
+        if key in posting:
+            seen.add(key)
+            names.append(clean)
+    return names[:12]
+
+
+def _application_matches(app: dict[str, Any], url: str, host: str) -> bool:
+    if not url and not host:
+        return False
+    urls = {str(app.get("url") or "").strip()}
+    for page in app.get("pages") or []:
+        if isinstance(page, dict):
+            urls.add(str(page.get("url") or "").strip())
+    if url and url in urls:
+        return True
+    return bool(host) and str(app.get("host") or "").lower() == host
+
+
+def _role_line(exp: dict[str, Any]) -> str:
+    title = str(exp.get("title") or "Role").strip()
+    company = str(exp.get("company") or "").strip()
+    header = title + (f" at {company}" if company else "")
+    achs = [str(item).strip() for item in (exp.get("achievements") or []) if str(item).strip()]
+    desc = "; ".join(achs) if achs else str(exp.get("description") or "").strip()
+    return f"• {header}: {desc}" if desc else f"• {header}"
+
+
+def _role_blob(exp: dict[str, Any]) -> str:
+    skills = []
+    for raw in exp.get("skills") or []:
+        skills.append(raw if isinstance(raw, str) else str((raw or {}).get("name") or ""))
+    return " ".join(
+        [
+            str(exp.get("title") or ""),
+            str(exp.get("company") or ""),
+            str(exp.get("description") or ""),
+            " ".join(str(item) for item in (exp.get("achievements") or [])),
+            " ".join(skills),
+        ]
+    )
+
+
+def _posting_text(job: dict[str, Any]) -> str:
+    return "\n".join(str(job.get(key) or "") for key in ("title", "company", "description", "requirements"))
+
+
+def _tokens(text: str) -> set[str]:
+    return set(_WORD.findall((text or "").lower()))

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Gom-Jobbar fills",
+  "version": "0.4.3",
+  "description": "Journal skills, job description, and field fills on the page. Never submits.",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*"
+  ],
+  "action": {
+    "default_title": "Fill this page from Gom-Jobbar"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

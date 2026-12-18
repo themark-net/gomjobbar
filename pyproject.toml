@@ -1,0 +1,68 @@
+[project]
+name = "gom-jobbar"
+version = "0.2.0"
+description = "HITL job-application intelligence engine (DSPy + Grok-4 / Ollama). Complements career-ops; never auto-submits."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Mark Pleake" }]
+dependencies = [
+    "dspy-ai>=2.0",
+    "litellm>=1.0",
+    "pydantic>=2.0",
+    "python-dotenv",
+    "requests",
+    "structlog",
+    "tenacity",
+]
+
+[project.optional-dependencies]
+scraping = ["playwright", "undetected-playwright"]
+documents = ["pypdf>=3.0", "python-docx>=1.0", "pyyaml>=6.0"]
+pdf = ["fpdf2>=2.7"]
+ui = ["streamlit>=1.28"]
+# "documents" extra enables PDF, DOCX, and YAML (career-ops profile.yml) importers.
+# "pdf" extra renders tailored markdown to PDF (fpdf2). pypdf from "documents" verifies pages.
+# "ui" extra for the graphical Streamlit interface.
+# Install with: pip install -e '.[documents,ui,pdf]' or uv pip install -e '.[documents,ui,pdf]'
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+exclude = [
+    ".venv",
+    ".venv-ci",
+    "retired-code",
+    "node_modules",
+    "dist",
+    "build",
+]
+
+[tool.ruff.lint]
+# Keep CI on ruff defaults (E4/E7/E9 + F); avoid I/E501 churn on existing code.
+# Explicit select required: with only `ignore` set, ruff>=0.16 enables a much larger rule set
+# and CI "Lint with ruff" fails with hundreds of pre-existing UP/BLE/SIM findings.
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E501"]
+
+[tool.pyright]
+include = ["gomjobbar", "tests", "streamlit_app.py", "gom_jobbar.py"]
+exclude = ["retired-code", ".venv", ".venv-ci", "**/__pycache__"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportMissingImports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["gomjobbar*"]
+
+[tool.setuptools.package-data]
+gomjobbar = ["mobile/*", "browser/*"]
+
+[project.scripts]
+gomjobbar = "gomjobbar.cli:main_cli"

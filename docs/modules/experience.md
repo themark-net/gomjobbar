@@ -1,0 +1,33 @@
+# Experience documents
+
+Optional experience-graph fields on the Experience Journal (Decision 0032). Persistence is still raw JSON (Decision 0002). Skill evidence still lives on the skill record (D-0004).
+
+The three vectors are:
+
+- Skills: reusable capabilities, with optional layer, depths and years, scope, integration role, adjacency, evidence, and visibility.
+- Projects: bounded bodies of work that point at skills, contexts, and experiences.
+- Contexts: environments or constraints (air-gapped, bare metal, a lab).
+
+Closed lists live in `gomjobbar/experience_schema.py`. Existing journals without these fields still load through `JournalData.from_dict`.
+
+```bash
+gomjobbar experience validate PATH/to/document.json
+```
+
+The command checks the schema and runs the frozen privacy scan. It does not write the journal and does not submit. The capture skill is `skills/experience-capture/`. Personal data does not belong in this repository.
+
+## Structured references (optional)
+
+A `references` list can sit at the top level of the document, or on any skill, project, or experience. Each entry is an object:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `type` | yes | One of `pr`, `repo`, `readme`, `release`, `doc`, `url` |
+| `title` | yes | Short name of the reference |
+| `url` | yes | `http` or `https` URL |
+| `handle` | no | Author handle the reference is under, for example when it differs from the usual account |
+| `version` | no | Release or version the reference belongs to |
+| `summary` | no | What the reference shows |
+| `date` | no | Date of the reference |
+
+Unknown keys are errors. `evidence` stays as it was; `references` is the place for links that explain the work further (pull requests, repositories, READMEs, release notes, docs). Documents without `references` still validate.

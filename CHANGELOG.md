@@ -1,0 +1,143 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased] (2026-12-18 public cleanup)
+
+### Changed
+
+- README rewritten for the public repository: what the tool does, where personal data lives, quick start, and a sample-data walk.
+- Removed the personal resume PDFs under `cvs/` from the current tree and added `cvs/` to `.gitignore`. Copies remain in git history.
+- Removed personal details from the parked niche boards strategy memo and one employer reference from the GitHub tools memo.
+- Replaced local host names and local home-directory paths in docs with generic wording.
+
+## [Unreleased] (2026-11-25 experience capture)
+
+### Added
+
+- Optional experience-graph fields on the journal: layers, depths with years, scope, integration role, adjacency, visibility, plus projects and contexts. Existing journals still load.
+- `gomjobbar experience validate FILE` checks the schema and runs the frozen privacy scan. It does not write and does not submit.
+- Skill `skills/experience-capture/` interviews a user, writes schema-valid JSON, and validates before saving. The fixture uses fake data only.
+
+## [Unreleased] (2026-11-24 rc-1 fix)
+
+### Fixed
+
+- `tailor`, `prepare`, and `fact-sheet` scan drafts before any package print or file write. Status FAIL or REVIEW writes nothing and exits 1. The command prints only the status and Recovery.
+- Draft scans also reject level wording and compensation amounts. Saved pay and level answers are not copied into the resume, letter, fact sheet, or model context.
+- Year spans are not phones. An opening parenthesis on a phone is kept.
+- `skills log` refuses a banned term in the skill, repo, or context and writes nothing. A string `skills` value is an error, not a list of letters.
+- Follow-up stamps show local time with a short zone label. An unparseable submitted date is an error. Marking a row submitted again clears `followed_up_at`.
+- Job URL checks use `http_job_url`. A non-UTF-8 `--html` file, an unwritable directory, a corrupt database, or a corrupt journal row exits 1 with Recovery and no traceback.
+- Draft files are replaced atomically. The UI operator fallback is `default`.
+- Job intake keeps login-wall body text so a page with a real title is still refused as a wall, not as an empty description.
+
+### Deferred
+
+- Redirect and private-address checks on `load_job_from_url` (Decision 0028).
+- Personal `cvs/` files and the seed journal stay tracked until the public-repo decision.
+
+## [Unreleased] (2026-11-24 S5)
+
+### Added
+
+- `parse_job_posting` turns posting HTML and a URL into a job dict. It does no I/O. `load_job_from_url` fetches with the existing loader, then uses that parser.
+- JSON-LD `JobPosting` stays the preferred extract. Public HTML fallbacks cover Greenhouse, Lever, and Ashby posting pages. A Workday public posting is read when the saved HTML already contains `jobPostingInfo`. No login. No apply automation.
+- `gomjobbar job intake USER` takes exactly one of `--job-url`, `--html FILE`, or `--job JSON`. `--html` does not open the network. `--track` records the job on the existing application list. Nothing is submitted. No second store.
+- A non-http URL, an authwall or empty page, an untitled or boilerplate title, or a thin or script-only description exits non-zero. Recovery is to paste `--job` JSON or pass `--html` of a saved posting.
+- Branch `bot/s5-1124`. Next is the release candidate. This slice does not start it.
+
+## [Unreleased] (2026-11-24 S4)
+
+### Added
+
+- `gomjobbar applications list USER` prints active rows from the journal key `applications` (not dismissed): title, stage, url, submitted_at, follow_up_due, followed_up_at.
+- `gomjobbar applications track USER --url URL [--title TITLE]` and `gomjobbar applications stage USER --url URL --stage STAGE` call the existing helpers. `stage submitted` records that the operator already applied. It stores `submitted_at` and `follow_up_due` (the UTC date of `submitted_at` plus 5 calendar days). It does not submit.
+- `gomjobbar applications follow-up USER [--due]` lists submitted rows that are due: `followed_up_at` is empty and today's UTC date is on or after `follow_up_due`. An empty list exits 0. `--due` is the default.
+- `gomjobbar applications followed-up USER --url URL` sets `followed_up_at` to now. The stage stays submitted. Nothing is sent.
+- A submitted row that is missing `follow_up_due` shows the same 5-day UTC date when listed. A stored due date is left as stored. Dismissed and not-yet-submitted rows are not due.
+- A missing journal, a bad URL, an unknown stage, a stage change for a job that is not tracked, or a follow-up on a missing or unsubmitted row exits non-zero with a recovery hint.
+- Branch `bot/s4-1124`. Next public slice is S5.
+
+## [Unreleased] (2026-11-24 S3)
+
+### Added
+
+- `fact_sheet.md` for one posting, next to `tailored_resume.md` and `cover_letter.md`. Headings are Job, Requirements, Matching facts, and Gaps. Bullets only, plus a one-line title and an offline italic label. Facts are journal wording. Gaps are posting requirements with no journal match. Nothing is submitted. No new journal key.
+- `gomjobbar fact-sheet USER --job JSON|--job-url URL [--output DIR]`. Without `--output`, the file is written under `<data-dir>/artifacts/<slug>/` and the path is printed. A missing journal or an unreadable job exits non-zero with a recovery hint. Does not require a role sentence and does not invent one.
+- `tailor --output` and `prepare` write `fact_sheet.md` when they write the other drafts. Home writes it when the package has `fact_sheet_draft`. A role-sentence REVIEW still writes no passing package, including no passing fact sheet.
+- The fact sheet is included in the same banned-term scan as the resume and the letter. A hit is status FAIL. The command exits non-zero. The file may stay so it can be rewritten. Nothing is submitted.
+- Branch `bot/s3-1124`. Next public slice is S4.
+
+## [Unreleased] (2026-11-24 S2)
+
+### Added
+
+- `gomjobbar role sentence USER --title TITLE [--company COMPANY] --sentence TEXT` saves one sentence on that journal role. A sentence shorter than 8 characters, or a role that is not on the journal, exits non-zero with a recovery hint. Nothing is submitted.
+- Home shows the role-sentence form only when every matching role lacks a description and an achievement.
+- When that form is still empty, `generate_tailored_application`, `tailor`, and `prepare` return REVIEW, do not invent a sentence, and do not write a passing package. The recovery hint names `gomjobbar role sentence` and the Home form.
+- Offline tailor and prepare write both `tailored_resume.md` and `cover_letter.md`. The letter is an offline stub built from the journal and the job. It does not claim LLM quality. Nothing is submitted.
+- After drafts are written, both texts are scanned with `gomjobbar/term_scan.py` (the same literal, letter-separated, and join rules as the repo guard). A hit is status FAIL. The command exits non-zero. The draft files may stay so they can be rewritten. Nothing is submitted.
+
+### Fixed
+
+- `Skill` keeps `aliases` and `evidence` (`date`, `repo`, `commit`, `link`, `context`) through `JournalData.from_dict` and `model_dump` / `to_dict`. The database still stores raw JSON (D-0004).
+
+## [Unreleased] (2026-11-24 S1.5)
+
+### Added
+
+- `gomjobbar skills log USER` appends evidence for a demonstrated skill on that user's journal skill record. `gomjobbar skills list USER` prints the skills and their evidence. Local write only. Nothing is submitted.
+- Evidence is a list on the skill (`date`, `repo`, `commit`, `link`, `context`). The same skill and evidence key (commit, else link, else repo + context + date) does not create a second row.
+- Drop-in for agent files: `templates/skill-tracking/AGENTS.md` and `templates/skill-tracking/SKILL.md`.
+- Branch `bot/s1p5-1124`. Next public slice is S2.
+
+## [Unreleased] (2026-11-24 S1)
+
+### Added
+
+- `GOMJOBBAR_DATA_DIR` selects the data folder for the journal, capture blobs, artifacts, and application rows. When that variable is already set, `$GOMJOBBAR_DATA_DIR/.env` is loaded if present. `JOURNAL_DB_PATH` still wins for the database file. The default folder is `${XDG_DATA_HOME:-$HOME/.local/share}/gomjobbar`.
+- `review --strict` exits 2 when the status is REVIEW. FAIL stays exit 1.
+
+### Fixed
+
+- PDF display text drops heading hash marks and leading bullet markers. Page placement still uses `new_x=LMARGIN`.
+- A year span such as 2019-2023 is not treated as a phone. A later phone number is kept.
+- The local reviewer posts to Ollama `/api/generate` (litellm). A host that ends in `/v1` is normalized first.
+- Rank sorts ties by title, then job key. `rank --fetch` does not repeat a detail already stored for that URL, and a freehire error envelope is not stored as the description.
+- Niche fetch with no `--limit` asks for 20 listings.
+
+### Changed
+
+- `tests/test_sim_dogfood.py` and the two `GOMJOBBAR_LIVE` smokes moved to the private gomjobbar-ops repo. General tests stay here.
+- The podman path in `scripts/ci-local.sh` installs `poppler-utils`, matching GitHub Actions.
+
+## [Unreleased] (2026-10-19 ajs-port)
+
+Selected port from [ai-job-search](https://github.com/MadsLorentzen/ai-job-search) by Mads Lorentzen (MIT, Copyright (c) 2026 Mads Lorentzen, upstream commit `0f6480d`). File-by-file attribution is in `THIRD_PARTY_NOTICES.md`. Nothing in this port submits an application, sends mail, or clicks apply (Decision 0006).
+
+### Added
+
+- Decision 0025 (Accepted). It narrows the scraper freeze only for two read-only portal searches and a local CV/letter PDF check. Playwright, JobSpy, logins, apply/submit, Remote In Tech, and auto-bind stay rejected.
+- `THIRD_PARTY_NOTICES.md` plus verbatim interview-prep copies under `docs/third_party/ai-job-search/` (attribution header, not wired).
+- `gomjobbar pdf`: render `tailored_resume.md` and `cover_letter.md` with fpdf2, verify page counts, and cut the lowest-relevance bullet when a draft is too long. Short drafts are `REVIEW` and are not padded.
+- `ats-audit --pdf`: text-layer check in `gomjobbar/ats.py` (contact, section order, keyword drift versus the markdown audit).
+- `gomjobbar review` and `tailor --review`: fresh-context reviewer, heuristic grounding when no LLM is configured, revised drafts beside the originals. No company-site research (Decision 0025).
+- `discover --portal linkedin|freehire`: read-only remote-by-default search into `job_leads`. No cookies, no login.
+- `gomjobbar rank`: batch `assess_job_fit` over stored leads. `--write` stores `job_rank`. Unchanged keys are skipped. Past `LLM_MAX_CALLS`, remaining rows are labeled heuristic. No tailor and no apply.
+
+### Fixed
+
+- Company-site research is not in this PR. Decision 0025 does not authorise it. A later option needs a Decision 0025 amendment first.
+- PDF lines stay inside the page. Page fit does not cut a bullet that holds a required job term or the only copy of a lexicon term.
+- LinkedIn guest search that parses zero leads is FAIL. Lead rows reject non-http URLs, script text in titles, and non-string freehire fields.
+- `rank --fetch` loads only the LinkedIn guest detail endpoint and the freehire API. Other hosts are skipped and nothing is requested. A failed detail still waits the gap before the next GET.
+- Rank scores on local Ollama inside `dspy.context` when that model is installed. A heuristic fallback does not keep the LLM charge.
+- `rank --fetch` calls the LinkedIn guest detail endpoint with the gom-jabbar user-agent and does not request the public job-view URL.
+- Review and default rank stay on local Ollama or the heuristic. Grok scoring is `rank --cloud` only.
+- The heuristic reviewer flags unsupported facts and does not rewrite drafts. PDF render uses a revised file only when `review.json` records that file as applied and verified.
+- The banned-term guard rejects letter-separated forms and scans `docs/build-dropins/`.
+- Handoff records PR #36 and this fix round.
+- LinkedIn `--details` fetches descriptions only for kept leads, at most `--limit`. `Retry-After` accepts an HTTP date and is capped at 60 seconds.

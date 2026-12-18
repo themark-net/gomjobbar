@@ -1,0 +1,181 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Experience Journal
+  experiences Experience[]
+  skills      Skill[]
+  educations  Education[]
+  
+  // Job applications
+  jobApplications JobApplication[]
+  
+  // Generated resumes
+  resumes Resume[]
+  
+  @@map("users")
+}
+
+model Experience {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title        String
+  company      String
+  location     String?
+  startDate    DateTime
+  endDate      DateTime?
+  current      Boolean  @default(false)
+  description  String
+  achievements String   // JSON array of achievement statements
+  skills       String   // JSON array of skills used in this role
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("experiences")
+}
+
+model Skill {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name        String
+  category    String   // e.g., "technical", "soft", "language"
+  proficiency String   // e.g., "beginner", "intermediate", "advanced", "expert"
+  yearsUsed   Int?
+  lastUsed    DateTime?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([userId, name])
+  @@map("skills")
+}
+
+model Education {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  institution String
+  degree      String
+  field       String?
+  startDate   DateTime
+  endDate     DateTime?
+  current     Boolean  @default(false)
+  gpa         Float?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("educations")
+}
+
+model JobPosting {
+  id          String   @id @default(cuid())
+  
+  title       String
+  company     String
+  location    String?
+  description String
+  requirements String?
+  url         String?
+  source      String   // e.g., "linkedin", "indeed", "manual"
+  
+  // Analysis results
+  atsScore    Float?   // Score from Resume-Matcher
+  fitScore    Float?   // Score from JobFitAssessor
+  keywords    String   // JSON array of extracted keywords
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Related applications
+  applications JobApplication[]
+  
+  @@map("job_postings")
+}
+
+model JobApplication {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         JobPosting @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  
+  status      String   // e.g., "pending", "applied", "interviewing", "rejected", "accepted"
+  appliedAt   DateTime?
+  resumeId    String?
+  resume      Resume?  @relation(fields: [resumeId], references: [id])
+  
+  // Custom application questions and answers
+  customAnswers String? // JSON string
+  
+  // AI-generated application materials
+  coverLetter String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("job_applications")
+}
+
+model Resume {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name        String   // e.g., "Software Engineer - Google"
+  jobId       String?  // If targeted for specific job
+  
+  // Resume content as JSON (Reactive Resume format)
+  content     String // JSON string
+  
+  // Generated files
+  pdfUrl      String?
+  htmlUrl     String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Related applications
+  applications JobApplication[]
+  
+  @@map("resumes")
+}
+
+model DSPyCache {
+  id        String   @id @default(cuid())
+  
+  // Input hash for cache key
+  inputHash String   @unique
+  module    String   // DSPy module name
+  
+  // Cached result
+  output    String // JSON string
+  
+  // Cache metadata
+  hitCount  Int      @default(0)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  
+  @@map("dspy_cache")
+}

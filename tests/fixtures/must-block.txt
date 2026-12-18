@@ -1,0 +1,51 @@
+# Must-block corpus (rc-9). Exact level terms and pay with context hard-block.
+# Seeded from Reviewer rc-4 through rc-8 verdicts and public Tester COMMENT.md
+# lines, classified under Lead's rule. A reclassification must edit this file.
+Holds Tier 3
+Tier 5
+T-5
+T5
+Holds T-5
+cleared previously
+cleared before
+once cleared
+Salary 180 to 200 thousand
+expected 180k to 200k
+between 180k-200k base
+DCSA cleared
+cleared DCSA
+Desired salary 185k
+Compensation: $180k - $200k
+Tier 3 investigation
+Tier 3 background investigation
+Tier 4 BI
+T3 investigation
+Tier 5 investigation
+Tier 5 background investigation
+Completed a Tier 4 investigation
+cleared for Q
+cleared for a Q
+cleared for L
+holds Q
+active Q
+cleared Q
+L cleared
+Q cleared
+holds Secret
+hourly 120
+prior TS
+previous TS
+cleared by DCSA
+cleared by DOD
+cleared by DOE
+cleared DOD
+cleared DOE
+Tier III investigation
+Tier IV BI
+tier three investigation
+tier four background
+tier five investigation
+Holds Tier III
+cleared by D.O.E.
+cleared by D.C.S.A.
+cleared by D.O.D.

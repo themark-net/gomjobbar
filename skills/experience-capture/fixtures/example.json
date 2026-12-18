@@ -1,0 +1,114 @@
+{
+  "schema": "gomjobbar.experience/v1",
+  "user_key": "alex-example",
+  "name": "Alex Example",
+  "skills": [
+    {
+      "name": "Linux",
+      "category": "technical",
+      "proficiency": "advanced",
+      "years_used": 10,
+      "aliases": [],
+      "layers": ["platform"],
+      "depths": [
+        {"depth": "used", "years": 10, "note": ""},
+        {"depth": "configured", "years": 8, "note": ""}
+      ],
+      "scope": "Fleet of about 40 lab and office hosts",
+      "integration_role": "",
+      "adjacency": [],
+      "visibility": "resume",
+      "evidence": []
+    },
+    {
+      "name": "NFS",
+      "category": "technical",
+      "proficiency": "intermediate",
+      "years_used": 8,
+      "aliases": [],
+      "layers": ["fs"],
+      "depths": [
+        {"depth": "used", "years": 8, "note": ""},
+        {"depth": "configured", "years": 4, "note": ""},
+        {"depth": "supported", "years": 4, "note": ""}
+      ],
+      "scope": "Home and lab file shares, not a vendor NAS appliance",
+      "integration_role": "",
+      "adjacency": ["NFS -> enterprise NAS"],
+      "visibility": "journal",
+      "evidence": []
+    },
+    {
+      "name": "Ceph",
+      "category": "technical",
+      "proficiency": "intermediate",
+      "years_used": 2,
+      "aliases": [],
+      "layers": ["storage"],
+      "depths": [
+        {"depth": "used", "years": 2, "note": "personal lab only"}
+      ],
+      "scope": "Three-node lab cluster, not production petabyte scale",
+      "integration_role": "",
+      "adjacency": [],
+      "visibility": "journal",
+      "evidence": [
+        {
+          "date": "2026-04-12",
+          "repo": "example/lab-storage",
+          "commit": "",
+          "link": "https://example.com/lab-storage/pull/12",
+          "context": "Pull request that added the lab monitor bring-up playbook",
+          "kind": "pr",
+          "artifact": "lab-storage PR 12"
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "lab-storage-stack",
+      "name": "Lab storage stack",
+      "summary": "Built a small lab storage stack with Ceph underneath and NFS as the file-access layer for workstation mounts.",
+      "layers": ["storage", "fs"],
+      "skill_refs": ["Ceph", "NFS", "Linux"],
+      "context_refs": ["home-lab"],
+      "experience_refs": ["Example Labs"],
+      "start_date": "2024-01",
+      "end_date": null,
+      "scope": "Single rack, three storage nodes",
+      "integration_role": "",
+      "adjacency": ["NFS -> enterprise NAS"],
+      "evidence": [],
+      "visibility": "journal"
+    }
+  ],
+  "contexts": [
+    {
+      "id": "home-lab",
+      "name": "Home lab, single rack",
+      "summary": "Self-hosted lab used to keep storage and Linux skills current. Not a production datacenter.",
+      "layers": ["hardware", "storage", "platform"],
+      "skill_refs": ["Linux", "NFS", "Ceph"],
+      "visibility": "journal"
+    }
+  ],
+  "experiences": [
+    {
+      "title": "Platform Engineer",
+      "company": "Example Labs",
+      "location": "Remote",
+      "start_date": "2021-01",
+      "end_date": null,
+      "current": true,
+      "description": "Ran the internal Linux platform and a small lab storage stack.",
+      "achievements": [
+        "Configured NFS exports for workstation mounts on top of the lab storage cluster."
+      ],
+      "skills": ["Linux", "NFS", "Ceph"]
+    }
+  ],
+  "education": [],
+  "raw_catches": [],
+  "last_updated": "2026-11-25T10:00:00+00:00"
+}

@@ -1,0 +1,21 @@
+# Must-warn corpus (rc-9). Ambiguous level wording or bare magnitude ranges
+# must warn, never silently pass, and must not hard-block. Seeded from
+# Reviewer rc-4 through rc-8 verdicts and public Tester COMMENT.md lines.
+# "Tier 3 investigation" is not here: it is an exact term (must-block).
+Tier 3 role
+Tier 3 position
+Tier 3 level
+Cleared prior to joining Acme
+cleared in a prior role
+180 to 200k
+180k-200k
+between 180 and 200 thousand
+180,000 to 200,000
+150 to 200k
+180 to 200 thousand
+180–200k
+180—200k
+180 through 200k
+180 thru 200k
+180~200k
+1.5M to 2.0M

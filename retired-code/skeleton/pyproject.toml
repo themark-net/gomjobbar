@@ -1,0 +1,11 @@
+[project]
+name = "gomjobbar"
+version = "0.1.0"
+description = "AI Career Management System"
+requires-python = ">=3.11"
+
+[project.scripts]
+gomjobbar = "gomjobbar.cli:main"
+
+[tool.uv]
+extra = ["all"]

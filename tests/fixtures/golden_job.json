@@ -1,0 +1,8 @@
+{
+  "id": "job-fixture-platform-001",
+  "title": "Staff Platform Engineer",
+  "company": "Example Corp",
+  "description": "Build and operate Kubernetes platforms, CI/CD, and observability. Strong Python and Linux required.",
+  "requirements": "5+ years platform or SRE; Kubernetes; Python or Go; observability experience",
+  "url": "https://example.com/jobs/platform-001"
+}

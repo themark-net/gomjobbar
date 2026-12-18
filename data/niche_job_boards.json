@@ -1,0 +1,545 @@
+{
+  "schema": "niche-job-boards/v1",
+  "issue": 24,
+  "task": "T-0024",
+  "hitl": true,
+  "auto_submit": false,
+  "source_doc": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+  "notes": "Seed only. Fetch is read-only GET where fetch.kind is remotive_json. kind none fails closed. No Streamlit. No auto-submit.",
+  "boards": [
+    {
+      "id": "powertofly",
+      "name": "PowerToFly",
+      "base_url": "https://powertofly.com",
+      "tier": "B",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "diversity",
+        "remote",
+        "tech"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remote-woman",
+      "name": "Remote Woman",
+      "base_url": "https://remotewoman.com",
+      "tier": "B",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "diversity",
+        "remote",
+        "tech"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remotehub",
+      "name": "RemoteHub",
+      "base_url": "https://remotehub.io",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remote-work-hub",
+      "name": "Remote Work Hub",
+      "base_url": "https://remoteworkhub.com",
+      "tier": null,
+      "tier_source": "unset \u2014 named in the transcribed list but not in the strategy tier table; do not invent a tier",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remote-jobs-club",
+      "name": "Remote Jobs Club",
+      "base_url": "https://remotejobsclub.com",
+      "tier": null,
+      "tier_source": "unset \u2014 named in the transcribed list but not in the strategy tier table; do not invent a tier",
+      "category_tags": [
+        "remote",
+        "community"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "cloudpeeps",
+      "name": "CloudPeeps",
+      "base_url": "https://cloudpeeps.com",
+      "tier": "D",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "creative",
+        "freelance"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "wordpress-jobs",
+      "name": "WordPress Jobs",
+      "base_url": "https://jobs.wordpress.net",
+      "tier": "A",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "wordpress",
+        "tech"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "simply-communicate",
+      "name": "Simply Communicate Jobs",
+      "base_url": "https://simplycommunicate.com",
+      "tier": "D",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "comms"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "jobmote",
+      "name": "Jobmote",
+      "base_url": "https://jobmote.io",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remotive",
+      "name": "Remotive",
+      "base_url": "https://remotive.com",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote",
+        "tech"
+      ],
+      "fetch": {
+        "kind": "remotive_json",
+        "method": "GET",
+        "feed_url": "https://remotive.com/api/remote-jobs",
+        "reason": "Public read-only JSON API. Jobs are delayed ~24h. Attribute Remotive and link the listing URL. Do not republish onto other boards."
+      },
+      "auto_submit": false,
+      "attribution": "Source: Remotive (https://remotive.com). Link each job to its Remotive URL. Personal HITL review only \u2014 do not resubmit these listings to third-party boards."
+    },
+    {
+      "id": "virtual-assistant-jobs",
+      "name": "Virtual Assistant Jobs",
+      "base_url": "https://virtualassistantjobs.com",
+      "tier": "B",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "va",
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "outsourcing-jobs-ph",
+      "name": "Outsourcing Jobs",
+      "base_url": "https://outsourcingjobs.ph",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "outsourcing",
+        "va"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remotebaba",
+      "name": "RemoteBaba",
+      "base_url": "https://remotebaba.com",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "idealist",
+      "name": "Idealist",
+      "base_url": "https://idealist.org",
+      "tier": "B",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "impact",
+        "nonprofit"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false,
+      "notes": "Strategy says use the remote filter explicitly. This slice does not scrape the filter UI."
+    },
+    {
+      "id": "remotejobr",
+      "name": "RemoteJobr",
+      "base_url": "https://remotejobr.com",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "jobscribe",
+      "name": "Jobscribe",
+      "base_url": "https://jobscribe.com",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remote-hunt",
+      "name": "Remote Hunt",
+      "base_url": "https://remotehunt.com",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "outsourcing-insight",
+      "name": "Outsourcing Insight",
+      "base_url": "https://outsourcinginsight.com",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "outsourcing"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "goremote",
+      "name": "GoRemote",
+      "base_url": "https://goremote.io",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "dynamite-jobs",
+      "name": "Dynamite Jobs",
+      "base_url": "https://dynamitejobs.com",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote",
+        "tech",
+        "curated"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No public seeker listing feed in this slice. The company API is an employer ATS (write/applications), not a read-only board. HTML scrape would need new chrome \u2014 refused."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "the-muse",
+      "name": "The Muse",
+      "base_url": "https://themuse.com",
+      "tier": null,
+      "tier_source": "unset \u2014 named in the transcribed list but not in the strategy tier table; do not invent a tier",
+      "category_tags": [
+        "remote-filter"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false,
+      "notes": "Strategy says use the Remote filter. Untiered here because the strategy tier table does not assign The Muse."
+    },
+    {
+      "id": "awesome-jobs",
+      "name": "Awesome Jobs",
+      "base_url": "https://awesomejobs.io",
+      "tier": "A",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "tech",
+        "curated"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "techjobs",
+      "name": "TechJobs",
+      "base_url": "https://techjobs.com",
+      "tier": "S",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "tech"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "laravel-jobs",
+      "name": "Laravel Jobs",
+      "base_url": "https://jobs.laravel.io",
+      "tier": "A",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "laravel",
+        "php"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "jobs-in-pods",
+      "name": "Jobs in Pods",
+      "base_url": "https://jobsinpods.com",
+      "tier": "A",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "podcast",
+        "media"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "rubynow-jobs",
+      "name": "Ruby now Jobs",
+      "base_url": "https://jobs.rubynow.com",
+      "tier": "A",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "ruby",
+        "rails"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "remoters",
+      "name": "Remoters",
+      "base_url": "https://remoters.net",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote",
+        "community"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "outsourcely",
+      "name": "Outsourcely",
+      "base_url": "https://outsourcely.com",
+      "tier": "B",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "freelance",
+        "outsourcing"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "crossover",
+      "name": "Crossover",
+      "base_url": "https://crossover.com",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "remote",
+        "screening"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    },
+    {
+      "id": "cloudstaff",
+      "name": "Cloudstaff",
+      "base_url": "https://cloudstaff.com",
+      "tier": "C",
+      "tier_source": "docs/NICHE_REMOTE_PLATFORMS_STRATEGY.md",
+      "category_tags": [
+        "staffing",
+        "bpo"
+      ],
+      "fetch": {
+        "kind": "none",
+        "method": "GET",
+        "feed_url": null,
+        "reason": "No machine-readable public feed verified for this slice. Fail closed. Paste one job URL. Do not add a scraper."
+      },
+      "auto_submit": false
+    }
+  ]
+}

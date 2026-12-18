@@ -1,0 +1,47 @@
+# Autonomous decisions: ajs-port 2026-10-19
+
+One line per small choice. Format: `choice | alternatives | why`.
+
+- Extract STAR Format into `docs/third_party/ai-job-search/star-protocol.md` | leave STAR only inside `07-interview-prep.md` | the drop-in asks for the STAR protocol text as its own copy
+- Prepend an attribution header and keep bodies verbatim (no banned-term replacement) | rewrite the copies | the source files did not contain the banned term
+- Owner decisions 0020, 0022, and 0023 as narrowed in part by 0025 | set those three to Superseded | only the scraper freeze and a local PDF-verify carve-out change; the rest of each decision still holds
+- Render with fpdf2 and DejaVu Sans (Latin-1 fold if no TTF) | LaTeX, pandoc, or Chrome | the drop-in forbids those and asks for a Unicode TTF when one is on disk
+- One tighten step (9.5pt, 12mm), then one bullet per iteration; one loosen step (12pt, 20mm) | shrink the font by 0.1pt on every pass | the loop is capped at 8 iterations
+- Read `cover_letter.md`, and a `.revised.md` sibling when that file exists | pull the letter out of `synthesis.json` | `tailor` does not write the letter file yet; the pdf command reads markdown beside the resume
+- Ignore `.project-map/` in git | commit the generated map | the map is a local shop traveler, not product source
+- Text-layer drift is FAIL, not a silent note | record drift and still exit 0 | a dropped keyword must not look like a clean PDF
+- `ats-audit --pdf` reads `--markdown`, else `tailored_resume.md` beside the PDF | require the journal to contain the resume | the resume draft is a file, not a journal key
+- Heuristic reviewer flags unsupported numbers and `at Employer` phrases; titles stay for the LLM reviewer | treat every capitalized phrase as an employer | skill names look like titles and false-positive
+- `review` exits 1 only on FAIL; REVIEW (Ollama down) exits 0 | exit 1 on REVIEW | the drafts are on disk for a person, same as a short PDF
+- `tailor --review` requires `--output` and writes `cover_letter.md` from the package draft | invent a default artifacts directory | review reads files, and tailor already keys artifacts off `--output`
+- Persist `company_research` only when that user already has a journal row | create a journal that holds only research | Decision 0002 extra keys live on an existing journal
+- `tailor --review` accepts `--no-research` | always fetch during tailor | tests must not use the network
+- Reviewer `api_base` is `OLLAMA_HOST` plus `/v1` | bare host, or `ollama_chat/` | this DSPy posts to `{api_base}/chat/completions`, and Ollama serves that under `/v1`
+- After a model review, still apply heuristic grounding when an unsupported number or employer remains | trust an empty edit list | a local model returned no edits and left `99%` in the draft
+- Portal `--limit` defaults to 25 via a shared flag default of unset; niche and career-ops still use 50 | change the shared default to 25 | career-ops discover already defaults to 50
+- LinkedIn guest search sends `f_TPR=r604800` (7 days) | omit the window | keeps the volume low
+- `--delay` below 1 second is raised to 1 | reject the flag | the drop-in sets a 1 second floor
+- Portal `--limit` above 100 is FAIL | silently clamp | the operator should see the max
+- New leads copy `url` into `source_url` and omit `load_status` | store `url` only | intake already matches `source_url`, and a lead is not loaded until a person asks
+- Rank identity is the lead id, else `source:portal_id`, else the normalized URL | a company+title slug | sim leads already have ids, and `lead_keys` already normalizes portal URLs
+- `--source mailbox` also keeps catchbox, email, and imap | require `source=mailbox` only | the sim journal stores those leads as catchbox
+- Verdict bands are 75 Strong, 60 Good, 45 Moderate, 30 Weak, else Poor | copy the upstream weight file | the label sits on the existing 0–100 score
+- When `remaining_calls()` is already 0 and a backend is configured, call `_heuristic_assess` and set `budget_exhausted` | let `assess_job_fit` swallow the budget error | the method string cannot tell a spent budget from a missing key
+- `rank --limit` below 0 is FAIL | clamp to zero | the operator should see the bad cap
+- `rank --fetch` stays off unless set; a failed fetch warns and scores the stored text | fail the whole rank | sim leads are already fit-ready, and tests must not GET
+- `rank --write` stores `job_rank.entries` only | auto-tailor the top row | Decision 0006; rank does not submit
+- Company research is off unless `--research` | keep `--no-research` with fetch on by default | a skip flag still crawls when the operator forgets it
+- Research GETs use `portals.polite_get` (gom-jabbar UA, 1s gap, retry, 10s timeout) | leave the separate urllib client in `review.py` | one polite client for this port's GETs
+- ATS and job-board hosts are skipped before any GET | fetch them and trust robots.txt | those hosts are boards, not the company site
+- `rank --fetch` for LinkedIn calls only `/jobs-guest/jobs/api/jobPosting/<id>` | keep `intake.load_job_from_url` on this path | that helper sends a browser UA and requests `/jobs/view`
+- Other `--fetch` URLs use `portals.fetch_posting` (robots, then the URL) | drop `--fetch` | the guest-endpoint change was small enough to keep the flag
+- Reviewer and default rank use a local Ollama model or the heuristic; `:cloud` names are skipped | keep the `xai/grok-4` fallback when a key is set | that fallback left the machine
+- `rank --cloud` is the only Grok scoring path | follow `USE_OLLAMA` / the key for rank | the key was selecting Grok with no flag
+- Unit tests stub `ollama_model_names` unless `GOMJOBBAR_LIVE=1` | let CI call the local daemon | the suite must not depend on a running model
+- Heuristic review flags unsupported numbers and employers and does not rewrite the draft or write `*.revised.md` | keep replacing the flagged token | that replacement corrupted a metric and a year
+- An LLM edit that drops a number, year, date, percentage, or employer is skipped; a new token is kept only when the journal already contains it; the file must still contain every journal-grounded number and date | allow a journal year to replace a different year in the same span | the bad drafts replaced a year with other text
+- `pdf` and its text-layer check read `*.revised.md` only when `review.json` records that file as applied and verified | render any revised sibling | a stale revised file was preferred over the original
+- The drop-in names the banned-term guard by its test file and does not spell the term | keep a letter-by-letter spelling in that bullet | the guard now rejects separators between the letters, including in `docs/build-dropins/`
+- LinkedIn `--details` runs only for leads that will be kept, and stops at `--limit` | fetch every card on the guest page | `--limit 3` was requesting ten detail URLs, including ones the filter drops
+- `Retry-After` accepts delta-seconds and an HTTP date, then caps the wait at 60 seconds | delta-seconds only | a date was ignored and a large delta could stall the search
+- A failed detail keeps the previous spacing stamp | move the stamp to `now()` after the failure | the wait already happened inside that attempt, and moving the stamp schedules a second full gap

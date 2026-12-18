@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so trufflehog can diff against the previous commit on push
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install pdftotext (PDF text-on-page test)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # documents: importer tests / PDF tools; ui: streamlit for pyright on streamlit_app.py
+          pip install -e ".[documents,ui,pdf]" ruff pyright pytest pytest-mock
+
+      - name: Lint with ruff
+        run: ruff check gomjobbar tests streamlit_app.py gom_jobbar.py
+
+      - name: Type check with pyright
+        run: pyright
+
+      - name: Run tests
+        run: pytest -q --tb=short
+
+      - name: Secret scan
+        # Pin to a release tag — floating @v3 does not resolve on GitHub Actions
+        uses: trufflesecurity/trufflehog@v3.95.9
+        with:
+          path: ${{ github.workspace }}
+          extra-args: --results=verified --exclude-paths=${{ github.workspace }}/.trufflehog-exclude

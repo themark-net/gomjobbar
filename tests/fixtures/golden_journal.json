@@ -1,0 +1,44 @@
+{
+  "name": "Alex Example",
+  "email": "alex@example.com",
+  "skills": [
+    {"name": "Python", "category": "technical", "proficiency": "advanced"},
+    {"name": "Kubernetes", "category": "technical", "proficiency": "intermediate"},
+    {"name": "Linux", "category": "technical", "proficiency": "advanced"}
+  ],
+  "experiences": [
+    {
+      "title": "Senior Platform Engineer",
+      "company": "Acme Labs",
+      "location": "Remote",
+      "start_date": "2021-01",
+      "end_date": null,
+      "current": true,
+      "description": "Owned cluster platform and CI/CD.",
+      "achievements": [
+        "Cut deploy time 40% by consolidating pipelines",
+        "Ran multi-cluster Kubernetes for 50+ services"
+      ],
+      "skills": ["Python", "Kubernetes"]
+    }
+  ],
+  "education": [
+    {
+      "institution": "State University",
+      "degree": "BSc",
+      "field": "Computer Science",
+      "start_date": "2012",
+      "end_date": "2016"
+    }
+  ],
+  "raw_catches": [
+    {
+      "ts": "2026-06-01T12:00:00+00:00",
+      "message_id": "fixture-catch-1@example",
+      "subject": "shipped observability dashboard",
+      "body": "Delivered Grafana dashboards covering p99 latency for the API gateway.",
+      "from": "alex@example.com"
+    }
+  ],
+  "raw_text": "Alex Example\nSenior Platform Engineer at Acme Labs\nPython, Kubernetes, Linux"
+}

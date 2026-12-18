@@ -1,0 +1,9 @@
+services:
+  server:
+    build: .
+    ports:
+      - "8000:8000"
+  ollama:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"

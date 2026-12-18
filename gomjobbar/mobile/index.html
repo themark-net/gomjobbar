@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jobbar Capture</title>
+  <meta name="theme-color" content="#0d5c3d" />
+  <link rel="manifest" href="/manifest.json" />
+  <style>
+    :root { color-scheme: light; --ink:#3a4650; --ready:#0d5c3d; --fail:#8a1f1f; --review:#6b4f00; --bg:#f4f1ea; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+    main { max-width: 32rem; margin: 0 auto; padding: 1.1rem 1rem 2.5rem; }
+    h1 { font-size: 1.15rem; margin: 0 0 .4rem; }
+    h2 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+    p { margin: .35rem 0; }
+    .chip { display:inline-block; padding:.05rem .45rem; border-radius:999px; font-size:.75rem; font-weight:650; }
+    .READY { background:#d7efe3; color:var(--ready); }
+    .FAIL { background:#f8d4d4; color:var(--fail); }
+    .REVIEW { background:#f7e6c1; color:var(--review); }
+    .IDLE { background:#e8ecef; color:#5b6770; }
+    button, .filebtn { display:block; width:100%; padding:.85rem .6rem; border:1px solid #c9d0d4; border-radius:.55rem; background:#fff; font: inherit; font-weight:650; }
+    button.primary { background:var(--ready); color:#fff; border-color:var(--ready); }
+    button.linkish, a.linkish { display:inline-block; width:auto; padding:.35rem .7rem; background:var(--ready); color:#fff; border-color:var(--ready); text-decoration:none; }
+    button.mini { display:inline-block; width:auto; padding:.35rem .6rem; margin:.2rem .35rem .2rem 0; }
+    button:disabled { opacity:.45; }
+    .filebtn { text-align:center; margin-top:.6rem; }
+    input[type=file] { display:none; }
+    .hint { color:#5b6770; font-size:.85rem; }
+    .fail { color:var(--fail); }
+    .peek { background:#fff; border:1px solid #e2e8ec; border-radius:.5rem; padding:.6rem .75rem; margin:.35rem 0; }
+    .row { display:flex; justify-content:space-between; gap:.6rem; align-items:center; }
+    label { display:block; font-size:.8rem; margin-top:.6rem; }
+    input[type=text], input[type=url], input[type=password] { width:100%; box-sizing:border-box; padding:.45rem .5rem; margin-top:.2rem; }
+    code { font-size:.8rem; word-break:break-all; }
+    hr { border:none; border-top:1px solid #e2e8ec; margin:1rem 0; }
+    /* capture-thin: no Jobs / Fit / Tailor / Handoff / Packs / Asks primary nav (Decision 0021) */
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Jobbar</h1>
+    <p><span id="chip" class="chip IDLE">IDLE</span> <span id="chip-detail">Checking connection…</span></p>
+    <p class="hint">Drop a file or paste a job page. We read it here. Opening a page does not submit an application.</p>
+
+    <label class="filebtn" for="file-any">Choose a file</label>
+    <input id="file-any" type="file" />
+    <p id="stage" class="hint"></p>
+    <p><button type="button" class="primary" id="btn-land" disabled>Land in inbox</button></p>
+    <p><button type="button" id="btn-discard" disabled>Discard</button></p>
+    <p id="result"></p>
+
+    <h2>Job page</h2>
+    <label>URL
+      <input id="job-url" type="url" placeholder="https://…" />
+    </label>
+    <p><button type="button" id="btn-url">Save link</button></p>
+
+    <h2>Applications</h2>
+    <p class="hint">Tracked jobs leave the inbox. Pages we filled stay here even if the company site logs you out. Marking submitted does not submit.</p>
+    <div id="apps"></div>
+
+    <h2>Inbox</h2>
+    <p class="hint">Mail already pulled, files you landed, and links you saved.</p>
+    <div id="peek"></div>
+
+    <h2>Pre-fill extension</h2>
+    <p class="hint">Load this folder once in Chrome (Extensions → Developer mode → Load unpacked). On a job page, click the icon. It fills fields. It does not submit.</p>
+    <p><code id="ext-path">…</code></p>
+    <p class="hint">Extension options: origin <code id="ext-origin"></code> and the same token as below.</p>
+
+    <hr />
+    <p><strong>Pair settings</strong></p>
+    <label>Land host <input id="host" type="text" placeholder="http://127.0.0.1:8765" /></label>
+    <label>Token <input id="token" type="password" autocomplete="off" /></label>
+    <p><button type="button" id="btn-save-pair">Save pair</button></p>
+  </main>
+  <script>
+    const LAND_PASS = "Landed in inbox. Continue in Jobbar lab: Process → Apply → Jobs.";
+    const QUEUED = "Queued locally — not landed until host confirms.";
+    const QUEUE_KEY = "jobbar_land_queue";
+    const TOKEN_KEY = "jobbar_land_token";
+    const HOST_KEY = "jobbar_land_host";
+    const $ = (id) => document.getElementById(id);
+    let staged = null;
+    let connected = false;
+
+    function origin() {
+      const saved = (localStorage.getItem(HOST_KEY) || "").trim();
+      return saved || location.origin;
+    }
+    function token() {
+      return (localStorage.getItem(TOKEN_KEY) || "").trim();
+    }
+    function setChip(status, detail) {
+      const chip = $("chip");
+      chip.textContent = status;
+      chip.className = "chip " + status;
+      $("chip-detail").textContent = detail || "";
+    }
+    function setResult(text, cls) {
+      const el = $("result");
+      el.className = cls || "";
+      el.textContent = text;
+    }
+    function queue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); }
+      catch { return []; }
+    }
+    function saveQueue(items) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(items));
+    }
+    function headers() {
+      const h = { "Content-Type": "application/json" };
+      const t = token();
+      if (t) h["Authorization"] = "Bearer " + t;
+      return h;
+    }
+    async function fileToB64(file) {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    function stageFile(file) {
+      staged = { file, title: file.name, filename: file.name };
+      $("stage").textContent = file.name + " · " + file.size + " bytes";
+      $("btn-land").disabled = !connected;
+      $("btn-discard").disabled = false;
+      setResult("");
+    }
+    function discard() {
+      staged = null;
+      $("stage").textContent = "";
+      $("btn-land").disabled = true;
+      $("btn-discard").disabled = true;
+    }
+    function dedupeKey() {
+      return "pwa-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    }
+    async function postJson(path, payload, { enqueueOnFail } = { enqueueOnFail: false }) {
+      try {
+        const res = await fetch(origin().replace(/\/$/, "") + path, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(payload),
+        });
+        return await res.json().catch(() => ({}));
+      } catch (err) {
+        if (enqueueOnFail) {
+          const q = queue();
+          q.push(payload);
+          saveQueue(q);
+          setChip("REVIEW", QUEUED);
+          setResult(QUEUED, "hint");
+        }
+        throw err;
+      }
+    }
+    async function landStaged() {
+      if (!staged) return;
+      $("btn-land").disabled = true;
+      setResult("Landing in inbox…", "hint");
+      const payload = {
+        filename: staged.filename,
+        title: staged.title,
+        source: "mobile_pwa",
+        device: navigator.userAgent.slice(0, 80),
+        dedupe_key: staged.dedupe_key || dedupeKey(),
+        bytes_b64: await fileToB64(staged.file),
+      };
+      staged.dedupe_key = payload.dedupe_key;
+      let data;
+      try {
+        data = await postJson("/land", payload, { enqueueOnFail: true });
+      } catch {
+        return;
+      }
+      if (data.ok && data.landed) {
+        setChip("READY", "Connected");
+        setResult(data.caption || LAND_PASS);
+        discard();
+        peek();
+        return;
+      }
+      setChip("FAIL", data.error || "FAIL land");
+      setResult((data.error || "FAIL land") + (data.next ? " Next: " + data.next : ""), "fail");
+      $("btn-land").disabled = false;
+    }
+    async function saveUrl() {
+      const url = $("job-url").value.trim();
+      if (!url) return;
+      let data;
+      try {
+        data = await postJson("/jobs/url", { url });
+      } catch {
+        setResult("Could not save that link.", "fail");
+        return;
+      }
+      if (!data.ok) {
+        setResult(data.error || "Could not save that link.", "fail");
+        return;
+      }
+      $("job-url").value = "";
+      setResult(data.duplicate ? "Already in the inbox." : "Saved. Open it from the inbox.");
+      peek();
+    }
+    function jobButton(label, path, payload) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "mini";
+      button.textContent = label;
+      button.addEventListener("click", async () => {
+        try {
+          const data = await postJson(path, payload);
+          if (!data.ok) setResult(data.error || "Could not update that job.", "fail");
+        } catch {
+          setResult("Could not update that job.", "fail");
+          return;
+        }
+        peek();
+      });
+      return button;
+    }
+    function renderInbox(data) {
+      const box = $("peek");
+      const apps = $("apps");
+      box.replaceChildren();
+      if (apps) apps.replaceChildren();
+      if (data.extension_dir) $("ext-path").textContent = data.extension_dir;
+      const tracked = data.applications || [];
+      if (apps) {
+        if (!tracked.length) {
+          apps.textContent = "No tracked jobs yet.";
+        }
+        for (const app of tracked) {
+          const row = document.createElement("div");
+          row.className = "peek";
+          const title = document.createElement("div");
+          const pages = app.pages || [];
+          const fields = pages.reduce((sum, page) => sum + (page.field_count || 0), 0);
+          title.textContent = (app.title || app.url) + " · " + (app.stage || "tracked");
+          const detail = document.createElement("div");
+          detail.className = "hint";
+          detail.textContent = pages.length + " page(s), " + fields + " captured field(s).";
+          const actions = document.createElement("p");
+          const link = document.createElement("a");
+          link.className = "linkish";
+          link.href = app.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Open";
+          actions.appendChild(link);
+          if (app.stage !== "submitted") {
+            actions.appendChild(jobButton("Mark submitted", "/jobs/stage", { url: app.url, stage: "submitted" }));
+          }
+          actions.appendChild(jobButton("Dismiss", "/jobs/dismiss", { url: app.url }));
+          row.append(title, detail, actions);
+          apps.appendChild(row);
+        }
+      }
+      const jobs = data.jobs || [];
+      const notes = data.items || [];
+      if (!jobs.length && !notes.length) {
+        box.textContent = "Nothing waiting. Paste a job URL or land a file.";
+      }
+      for (const job of jobs) {
+        const row = document.createElement("div");
+        row.className = "peek";
+        const title = document.createElement("div");
+        title.textContent = job.title || job.url;
+        const actions = document.createElement("p");
+        const link = document.createElement("a");
+        link.className = "linkish";
+        link.href = job.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open job page";
+        actions.append(
+          link,
+          jobButton("Track", "/jobs/track", { url: job.url, title: job.title || "" }),
+          jobButton("Dismiss", "/jobs/dismiss", { url: job.url }),
+        );
+        row.append(title, actions);
+        box.appendChild(row);
+      }
+      for (const note of notes) {
+        const row = document.createElement("div");
+        row.className = "peek";
+        row.textContent = note.title || "Landed file";
+        if (note.snippet) {
+          const snip = document.createElement("div");
+          snip.className = "hint";
+          snip.textContent = note.snippet;
+          row.appendChild(snip);
+        }
+        box.appendChild(row);
+      }
+    }
+    async function peek() {
+      const box = $("peek");
+      try {
+        const res = await fetch(origin().replace(/\/$/, "") + "/peek", { headers: headers() });
+        const data = await res.json();
+        if (!data.ok) {
+          box.textContent = (data.error || "Paste the land token in Pair settings.") + " The inbox loads after that.";
+          return;
+        }
+        renderInbox(data);
+      } catch {
+        box.textContent = "Inbox unreachable. Check Pair settings.";
+      }
+    }
+    async function status() {
+      try {
+        const res = await fetch(origin().replace(/\/$/, "") + "/status", { headers: headers() });
+        const data = await res.json();
+        if (data.ok) {
+          connected = true;
+          setChip("READY", "Connected");
+          if (staged) $("btn-land").disabled = false;
+          peek();
+        } else {
+          connected = false;
+          setChip("FAIL", data.error || data.detail || "Paste the land token");
+          $("btn-land").disabled = true;
+          $("peek").textContent = "Paste the land token in Pair settings. Then the mail you already pulled shows up here.";
+        }
+      } catch {
+        connected = false;
+        setChip("FAIL", "Host unreachable.");
+        $("btn-land").disabled = true;
+      }
+    }
+    $("file-any").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) stageFile(file);
+    });
+    $("btn-land").addEventListener("click", landStaged);
+    $("btn-discard").addEventListener("click", discard);
+    $("btn-url").addEventListener("click", saveUrl);
+    $("btn-save-pair").addEventListener("click", () => {
+      localStorage.setItem(TOKEN_KEY, $("token").value.trim());
+      localStorage.setItem(HOST_KEY, $("host").value.trim());
+      status();
+    });
+    $("host").value = localStorage.getItem(HOST_KEY) || location.origin;
+    $("token").value = localStorage.getItem(TOKEN_KEY) || "";
+    $("ext-origin").textContent = location.origin;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    status();
+  </script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+# Master ToDo List — gom-jobbar-grok4
+
+**Purpose:** Single actionable backlog for humans and agents.  
+**Sources:** `docs/OPEN_QUESTIONS.md`, `docs/ARCHITECTURE.md`, code comments, CI/ops notes.  
+**Architecture *why*:** `docs/DECISIONS.md` (index: `docs/adr/README.md`).  
+**Last refreshed:** 2026-10-19 (branch `build/ajs-port`, ajs-port items 1–7). Decision 0025: T-0025 is partial (LinkedIn guest + freehire only). T-0028 PDF part is partial (local fpdf2 render + page verify + ATS text layer). Interview prep is docs-only (T-0051). JobSpy, logins, T-0027, Playwright, and apply/submit stay rejected. Draft #33 is still do-not-touch.
+
+Earlier refresh 2026-10-09 (main @ `00faa55`, PR #34): HTML scrapers, JobSpy, journal ROI, T-0025, T-0027, T-0028 were frozen. T-0025 is the only one of those that Decision 0025 reopened, and only for the two portals above.
+
+**Rules:**
+
+- Prefer linking **OQ-NNNN** or **Decision NNNN** over inventing parallel trackers.
+- When a task answers an open question, update OQ status and this file together.
+- Architectural choices → `/adr` → `docs/DECISIONS.md`, not only a checkbox here.
+- Run `./scripts/ci-local.sh` (or `podman`) **before** push (Decision 0012).
+- **One task at a time.** Do not start a later ID while an earlier open ID in the serialized queue is unfinished.
+
+---
+
+## Serialized queue (do in this order)
+
+Baseline: Phases B–I on `main`; public copy matches HITL (OQ-0014 answered; OQ-0013 is ATS). Do **not** fan out.
+
+| # | ID | Status | What “done” means |
+|---|-----|--------|-------------------|
+| 1 | T-0049 | **done** | Operator assumed Home daily-usable on 2026-09-25 (no new walk). Iterate if a break shows up in `docs/ops/sim-dogfood-BREAK-REPORT.md`. |
+| 2 | T-0020 | **done** | `send_check` on the tailored resume (OQ-0004). Advisory. Does not gate Home. |
+| 3 | T-0024 | **done (both intents)** | Local: browser field memory (Decision 0023) — `field_fills` + extension. Origin: niche seed/Remotive/catalog tier/S/A boost/outreach (pulls 25/29). Remaining niche HTML scrapers / ROI still later. |
+| — | T-0022 | parked | Job URL / ATS failure inventory (OQ-0006). Promote only if a real fetch walk dead-ends. |
+| — | T-0023 | parked | Distill DSPy enhance (OQ-0011). Only if quality demands it. |
+| n/a | T-0025 / T-0027 / T-0028 | partial / waiting | T-0025 partial: two public GET portals (Decision 0025). T-0028 partial: local PDF verify only. T-0027 and JobSpy/Playwright still waiting. T-0026 ATS-gap already on main. |
+| — | T-0030–T-0034 | P3 | Privacy PDFs, A–F map, Reactive Resume, scheduled poll, Catchbox threading. |
+| — | T-0050 | P3 leftover | Optional Release PyInstaller → `gomjobbar.cli` + `mobile/*`. |
+
+---
+
+## Now (P0) — do next
+
+No open P0. Decision 0023 browser field memory and origin niche catalog tier are both landed. Decision 0025 landed two read-only portal searches and a local PDF check. JobSpy, Playwright, T-0027, and the rest of T-0028 stay waiting. Do not fan out. No Feature GO.
+
+---
+
+## Next (P1) — parked unless a walk says otherwise
+
+No open P1 implementation. T-0022 stays parked unless a fetch walk dead-ends. T-0023 stays parked until quality demands it. Decision 0028 defers redirect and private-address checks on `load_job_from_url`. Do not add that block until a later decision names the ranges and the redirect rule.
+
+---
+
+## Later (P2) — quality & reliability
+
+**Both T-0024 intents kept:** Decision 0023 shipped browser field memory (local). Origin also shipped niche seed + Remotive GET + catalog tier/S/A boost/outreach (pulls 25/29). T-0026 ATS-gap landed. Decision 0025 made T-0025 partial and the local-PDF slice of T-0028 partial. HTML scrapers, journal ROI, JobSpy, T-0027, and the rest of T-0028 stay later. One task at a time. Never auto-submit. No Feature GO.
+
+| ID | Task | Source | Notes |
+|----|------|--------|-------|
+| T-0020 | ~~Define “good enough” tailored resume checklist / light eval~~ | done | `gomjobbar/resume_check.py`; OQ-0004 answered |
+| T-0021 | ~~PDF/DOCX / markdown import quality~~ | done | career-ops md experience/skills/edu parse improved |
+| T-0022 | **Job URL / ATS failure inventory** | OQ-0006, streamlit UI note | Document which domains need Playwright (`scraping` extra); keep `--job` JSON escape hatch |
+| T-0023 | **Distill enrichment with DSPy (optional)** | `intelligence.py` comment | Current distill is heuristic-heavy; “enhance” pass when quality demands it |
+| T-0024 | ~~done (both)~~ browser field memory + niche catalog | Decision 0023 + Issue #24 | Local: `field_fills` + `gomjobbar/browser` (Decision 0023). Origin: seed + Remotive GET + catalog `source_platform`/`tier` + S/A boost + outreach drafts (pulls 25/29). Still later: HTML scrapers, journal ROI. Never auto-submit. No Feature GO. |
+| T-0025 | **Partial (2026-10-19, Decision 0025):** LinkedIn guest + freehire read-only search into `job_leads` (`gomjobbar/portals.py`). JobSpy, logins, cookies, and other board scrapers stay rejected. | New 2026-07-18 competitive analysis | Two public GET portals only. Remote-only by default. No Playwright. | 
+| T-0026 | ~~ATS/keyword quantitative analysis & gap reporting (Resume-Matcher parity)~~ | done 2026-08-23 | See Done | 
+| T-0027 | **Remote In Tech company directory importer & targeting (from X post 2078434645742625007)** | New 2026-07-18 competitive analysis | Ingest github.com/remoteintech/remote-jobs structured Markdown/frontmatter. Filter by remote_policy + tech stack (infra/Linux friendly). Integrate into outreach generator and job enrichment. Proactive company targeting mode. | 
+| T-0028 | **Partial (2026-10-19):** local CV/letter PDF render, page-count verify, and ATS text-layer check (`gomjobbar/pdf_render.py`, `ats-audit --pdf`). Career-ops still owns tracker PDFs. Playwright portal connectors, batch portal parity, and A–F export stay open. | New 2026-07-18 competitive analysis | Decision 0025. No Chrome, no LaTeX. | 
+| T-0051 | **Interview prep from the copied ai-job-search docs** | Decision 0025 | Docs only under `docs/third_party/ai-job-search/` (STAR, mock interview, 07-interview-prep). Not wired. Do not build a prep command until the operator asks. | 
+
+---
+
+## Someday (P3)
+
+| ID | Task | Source | Notes |
+|----|------|--------|-------|
+| T-0030 | **Public-repo policy for `cvs/*.pdf`** | OQ-0007 | gitignore vs history purge if repo is public |
+| T-0031 | **Gom-Jabbar 0–100 ↔ career-ops A–F mapping** | OQ-0008, Decision 0005 | Additive only; never replace career-ops scoring |
+| T-0032 | **Reactive Resume thin wiring** | OQ-0009 | Out of MVP; Markdown → career-ops PDF may be enough |
+| T-0033 | **Scheduled catchbox poll** | `intelligence.catchbox_poll` docstring | cron / systemd timer; not required for interactive MVP |
+| T-0034 | **Catchbox threading / provenance UX** | `catchbox.py` header notes | Headers already stored; UI/CLI surfacing later |
+
+---
+
+## Explicitly out of scope (do not add as “features”)
+
+| Item | Authority |
+|------|-----------|
+| Auto-submit applications | Decision 0006 |
+| Mutating career-ops sacred user layer (`cv.md`, profile, etc.) | Decision 0005 |
+| Resurrecting retired full-stack TS product | `RETIRED_VARIANTS_INVENTORY.md`, Decision 0010 |
+| Dual ADR trees (`docs/adr/*.md` as second log) | Decision 0011 — index only |
+| Demoting or deleting the CLI in favor of UI-only | Decision 0013 |
+| Fan-out across T-0024–T-0028 in one change | Serialized queue — one task at a time |
+| Binary-first / drop the Python package | Stay `uv`/`pip`; Release PyInstaller is optional CLI-only |
+
+---
+
+## Done (recent — keep for orientation)
+
+| When | Item | Evidence |
+|------|------|----------|
+| 2026-06 | Package refactor + tailor/prepare/distill pipeline | Decision 0010, `gomjobbar/` |
+| 2026-07-10 | Docs process: OQ log, module docs, MVP runbook | Decision 0011 |
+| 2026-07-10 | CI green (ruff, pyright, pytest, trufflehog) | GitHub Actions run #7–#8 success |
+| 2026-07-10 | Local CI runner (native + Podman) | `scripts/ci-local.sh`, Decision 0012 |
+| 2026-07-10 | Validated local Podman CI ≡ GitHub step outcomes | Session validation |
+| 2026-07-10 | **T-0001** offline LLM-path tests (mocked DSPy + golden fixtures) | `tests/test_intelligence_offline.py`, OQ-0001 answered |
+| 2026-07-10 | **Job control** (timeout, budget, smoke model, preflight) | `gomjobbar/job_control.py`, `tests/test_job_control.py`; default Ollama → `llama3.1:8b` |
+| 2026-07-10 | **T-0002** MVP smoke with `--smoke` + 8b | ~66s, score 85, 4 artifacts; OQ-0003 answered; `docs/ops/smoke-results.md` |
+| 2026-07-10 | **T-0012** unit tests import/catch/intake/distill/tracker | 44 tests total offline; `tests/test_{importers,catchbox,intake,distill_and_tracker}.py` |
+| 2026-07-11 | **T-0010** `score --job-url` + shared job resolver | OQ-0002 answered; `tests/test_cli_score.py` |
+| 2026-07-11 | **T-0011** real-credential operator path | Confirmed by operator; catch + smoke tailor already executed |
+| 2026-07-11 | **T-0021** import fidelity for career-ops markdown CVs | `importers.py` experience/skills/edu parsers; OQ-0005 answered |
+| 2026-09-16 | **T-0040** UI closed loop (Phase B) | Decision 0013; `gomjobbar/ui/`; Fit/Tailor HITL; Handoff never submits |
+| 2026-09-16 | **T-0041** Phase C asks/store | Decision 0015; `gomjobbar/asks.py`; inline Fit/Tailor; CLI `asks`; durable journal stickies |
+| 2026-09-16 | **T-0042** Phase D mailbox→Jobs | Decision 0016; Jobs lists `job_leads`; `leads list` / `job load --from-lead`; Capture Continue to Jobs |
+| 2026-09-17 | **T-0043** Simulation dogfood pack | dummy journal + roles + stickies; seed script; checklist; smoke `tests/test_sim_dogfood.py` |
+| 2026-09-18 | **T-0044** Phase E Asks miss-path UX | Decision 0017; Pick / Create / Continue-warn; preserve `sticky:{id}` |
+| 2026-09-18 | **T-0045** Phase F map quality | Decision 0018; near candidates + Pick; no silent near auto-fill; issue #7 work-auth; designs 23–27 + 27b |
+| 2026-09-18 | **T-0046** Phase G unified capture | Decision 0019; Capture/Home drop zone + inbox; `capture_items`; CLI land/list/process/apply; issue #9; designs 28–32 |
+| 2026-09-18 | **T-0047** Phase H fill packs | Decision 0020; `fill_packs` + pack modules; Handoff pack section; CLI `packs assemble\|list\|show\|write`; issue #11; designs 33–37 |
+| 2026-09-19 | **T-0048** Phase I mobile-first capture | Decision 0021; PWA + land API; `--source mobile-fixture`; same `capture_items`; issue #13; designs 38–42 |
+| 2026-09-20 | **Docs HITL alignment** | README/pyproject/CLI match Decision 0006; strategy memos parked; OQ-0014 answered |
+| 2026-09-20 | **Decision 0022 Home + Admin** | One-column UI; classify inbound; ask only on thin+fetch fail; knobs in Admin |
+| 2026-09-21 | **Issue #15** Post–Phase I Asks miss-path regression | `tests/test_asks_miss_regression.py`; design 43–45 + Phase E 18–22; Pick / Create-once preserve `sticky:{id}`; no fuzzy / scrapers / Phase J |
+| 2026-08-23 | **T-0026** ATS keyword gap report (deterministic overlap, no LLM) | `gomjobbar/ats.py`, `ats-audit` CLI, attached to score/tailor; `tests/test_ats.py`; OQ-0013 answered |
+| 2026-09-25 | **T-0049** daily-usable by assumption | Operator skipped a new Home walk; iterate if a break shows up |
+| 2026-09-25 | **T-0020** send-check | `send_check` / `format_send_check`; five structural checks; advisory on Home |
+| 2026-09-25 | **T-0024** browser field memory (local ID reuse) | Decision 0023; `gomjobbar/field_fills.py`; extension under `gomjobbar/browser`. Origin niche catalog/tier also on main (pulls 25/29). |
+| 2026-10-19 | **ajs-port** Decision 0025 | MIT notice + unwired interview docs; PDF verify; ATS text layer; fresh-context review; LinkedIn guest + freehire; `rank`. `docs/ops/HANDOFF-ajs-port-2026-10-19.md`. |
+
+---
+
+## How to add work
+
+1. **Question / TBD** → `docs/OPEN_QUESTIONS.md` (OQ) then a row here with `OQ-NNNN` link.  
+2. **Clear implementation task** → row in this file (T-NNNN); bump priority as needed.  
+3. **Binding design choice** → Decision entry first, then task if work remains.  
+4. **Mark done** → move to Done table; set related OQ to `answered` / `promoted-to-adr`.

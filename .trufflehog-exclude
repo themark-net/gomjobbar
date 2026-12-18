@@ -1,0 +1,5 @@
+retired-code/.*
+\.venv.*
+.*\.db$
+uv\.lock
+.*\.pdf$
