@@ -13,11 +13,9 @@ Console entry point for all primary verbs. Same backend as Streamlit Home. First
 ### How to run
 
 ```bash
-uv sync --frozen
-uv pip install -e .        # uv sync alone does not install the gomjobbar command
+uv sync --frozen          # installs the gomjobbar command into .venv
 uv run gomjobbar --help
-# or after install: gomjobbar --help
-uv run --frozen --with-editable . gomjobbar --help   # no separate install step
+# or after install: .venv/bin/gomjobbar --help
 python -m gomjobbar ...    # only when the package is installed
 ```
 
@@ -35,7 +33,7 @@ gomjobbar journal USER --merge '{"name":"..."}'      # or --merge @FILE
 gomjobbar applications outcome USER --url URL --status rejected
 ```
 
-`experience init` writes a blank, valid `gomjobbar.experience/v1` starter and refuses to overwrite an existing file unless `--force` is passed. `experience load` validates the document first and then stores it as the journal, keeping journal-only keys that are already there (`applications`, `eligibility`, `job_leads`, and other keys the document does not set). `experience eligibility` with no flags prints the current rules; flags merge into `eligibility` and never replace the journal. `journal --set` replaces the whole journal, so use `journal --merge` or `experience eligibility` to change one key. `journal --set` and `journal --merge` accept `@FILE`. `applications outcome` stores `{"status": ..., "date": ...}` on the row and leaves the stage alone; `rejected` and `withdrawn` close a submitted row for follow-up. `applications list` prints `outcome` when a row has one.
+`experience init` writes a blank, valid `gomjobbar.experience/v1` starter and refuses to overwrite an existing file unless `--force` is passed. `experience load` validates the document first and then stores it as the journal, keeping journal-only keys that are already there (`applications`, `eligibility`, `job_leads`, and other keys the document does not set). An empty `raw_catches` (`[]`) or empty `raw_linkedin` in the document does not erase stored catches or LinkedIn text, and `raw_catches_count` stays in sync. If the document's `user_key` differs from USER, a warning is printed and the document is still loaded. `experience eligibility` with no flags prints the current rules; flags merge into `eligibility` and never replace the journal. `journal --set` replaces the whole journal, so use `journal --merge` or `experience eligibility` to change one key. `journal --set` and `journal --merge` accept `@FILE`. `applications outcome` stores `{"status": ..., "date": ...}` on the row and leaves the stage alone; `rejected` and `withdrawn` close a submitted row for follow-up. `applications list` prints `outcome` when a row has one.
 
 The CLI prints warnings and errors only. Set `GOMJOBBAR_LOG_LEVEL=info` or `debug` to see log lines such as `config loaded`.
 
@@ -83,7 +81,7 @@ The CLI prints warnings and errors only. Set `GOMJOBBAR_LOG_LEVEL=info` or `debu
 
 | Symptom | Likely cause | Recovery |
 |---------|--------------|----------|
-| command not found, or `Failed to spawn: gomjobbar` | package not installed (`uv sync` alone does not install it) | `uv pip install -e .`, `uv run --frozen --with-editable . gomjobbar ...`, or `./run.sh` once |
+| command not found, or `Failed to spawn: gomjobbar` | project environment not synced yet, or an old environment from before the project was packaged | `uv sync --frozen`, then `uv run gomjobbar ...`, or `./run.sh` once |
 | `FAIL: no journal for USER` | nothing has been loaded for that user yet | Follow the `Recovery` line: `experience init USER`, fill in the file, `experience load USER experience/USER.json` |
 | `FAIL: the JSON you passed could not be read` | bad inline JSON for `journal --set` or `--merge` | Fix the quoting, or pass `@FILE`. Nothing was written |
 | missing required args | argparse | re-read `--help` for that subcommand |

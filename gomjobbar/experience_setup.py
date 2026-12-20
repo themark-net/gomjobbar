@@ -67,10 +67,21 @@ def load_document(path: str | Path) -> dict[str, Any]:
 
 def merged_journal(existing: dict[str, Any] | None, document: dict[str, Any]) -> dict[str, Any]:
     """Replace the experience part of a journal and keep journal-only keys."""
+    prior = existing or {}
     merged = dict(document)
-    for key, value in (existing or {}).items():
+    for key, value in prior.items():
         if key not in merged:
             merged[key] = value
+    # An empty raw_catches ([]) or raw_linkedin ("") in the document means
+    # "nothing here", not "delete what the journal stored". Keep stored captures.
+    if merged.get("raw_catches") == [] and prior.get("raw_catches"):
+        merged["raw_catches"] = prior["raw_catches"]
+    # raw_linkedin is a string in older journals and a dict in newer ones.
+    if merged.get("raw_linkedin") in ("", {}) and prior.get("raw_linkedin"):
+        merged["raw_linkedin"] = prior["raw_linkedin"]
+    catches = merged.get("raw_catches")
+    if isinstance(catches, list) and ("raw_catches_count" in merged or catches):
+        merged["raw_catches_count"] = len(catches)
     return merged
 
 

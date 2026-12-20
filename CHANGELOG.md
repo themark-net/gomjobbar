@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (packaging and polish)
+
+### Fixed
+
+- `uv sync` installs the `gomjobbar` command in a fresh clone. `pyproject.toml` now has a `[build-system]` (setuptools), and `uv.lock` records the project as editable and adds the `pdf` extra that was missing from the lock. `uv sync --frozen` followed by `uv run gomjobbar --help` works and leaves the working tree clean.
+- README and `docs/modules/cli.md` install steps no longer use `uv pip install -e .` or `uv run --with-editable .`.
+- The missing-`@FILE` error for `journal --set` and `--merge` prints `Recovery:` on its own line instead of a literal `\n`.
+- `.gitignore` ignores only the top-level `/experience/` directory.
+- `experience load` no longer wipes stored `raw_catches` or `raw_linkedin` when the loaded document has an empty `raw_catches` (`[]`) or an empty `raw_linkedin` (`""`). The stored values are kept, and `raw_catches_count` is kept in sync with the stored catches.
+
+### Changed
+
+- `experience load USER PATH` prints a warning, and still loads, when the document's `user_key` differs from `USER`.
+
 ## [Unreleased] (fresh-user onboarding)
 
 ### Fixed

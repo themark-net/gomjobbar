@@ -340,7 +340,9 @@ def test_at_file_errors_are_clear(fresh: Fresh) -> None:
             assert "FAIL:" in proc.stdout
             assert "corrupt database" not in proc.stdout
             assert "Traceback" not in proc.stderr
-    assert "file not found" in fresh.run("journal", USER, "--set", "@missing.json").stdout
+    missing = fresh.run("journal", USER, "--set", "@missing.json")
+    assert "file not found: missing.json\nRecovery:" in missing.stdout
+    assert "\\n" not in missing.stdout
     (fresh.root / "adir").mkdir()
     proc = fresh.run("journal", USER, "--merge", "@adir")
     assert proc.returncode == 1
@@ -428,8 +430,79 @@ def test_init_guards_directory_and_path_like_user(fresh: Fresh) -> None:
     (fresh.root / "experience" / "diruser.json").mkdir(parents=True)
     proc = fresh.run("experience", "init", "diruser", "--force")
     assert proc.returncode == 1
-    assert "directory" in proc.stdout
+    assert "is a directory." in proc.stdout
+    assert "corrupt database" not in proc.stdout
     proc = fresh.run("experience", "init", "../escape")
     assert proc.returncode == 1
     assert "file name" in proc.stdout
     assert not (fresh.root.parent / "escape.json").exists()
+
+
+def test_load_warns_when_user_key_differs(fresh: Fresh) -> None:
+    ok(fresh.run("experience", "init", "bob"))
+    proc = fresh.run("experience", "load", USER, "experience/bob.json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Warning:" in proc.stdout
+    assert "user_key 'bob'" in proc.stdout
+    assert f"differs from '{USER}'" in proc.stdout
+    assert f"Loaded experience/bob.json into the journal for {USER}." in proc.stdout
+    assert fresh.run("journal", USER, "--get").returncode == 0
+
+
+def test_load_does_not_warn_when_user_key_matches(fresh: Fresh) -> None:
+    ok(fresh.run("experience", "init", USER))
+    proc = fresh.run("experience", "load", USER, f"experience/{USER}.json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Warning:" not in proc.stdout
+
+
+def test_load_keeps_stored_raw_catches_when_document_has_none(fresh: Fresh) -> None:
+    _seed(fresh)
+    catches = [
+        {"message_id": "<one@example.org>", "subject": "Weekly notes", "body": "Fixed a storage mount."},
+        {"message_id": "<two@example.org>", "subject": "Deploy notes", "body": "Rolled out a new host."},
+    ]
+    ok(
+        fresh.run(
+            "journal",
+            USER,
+            "--merge",
+            json.dumps({"raw_catches": catches, "raw_catches_count": 2, "raw_linkedin": "Profile text"}),
+        )
+    )
+    doc_path = fresh.root / f"experience/{USER}.json"
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["raw_catches"] = []
+    doc["raw_linkedin"] = {}
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+    ok(fresh.run("experience", "load", USER, f"experience/{USER}.json"))
+    journal = fresh.journal()
+    assert journal["raw_catches"] == catches
+    assert journal["raw_catches_count"] == len(catches)
+    assert journal["raw_linkedin"] == "Profile text"
+
+
+def test_load_replaces_raw_catches_when_document_has_some(fresh: Fresh) -> None:
+    _seed(fresh)
+    ok(fresh.run("journal", USER, "--merge", json.dumps({"raw_catches": [{"message_id": "<old@example.org>"}]})))
+    doc_path = fresh.root / f"experience/{USER}.json"
+    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+    doc["raw_catches"] = [{"message_id": "<new@example.org>"}, {"message_id": "<newer@example.org>"}]
+    doc_path.write_text(json.dumps(doc), encoding="utf-8")
+    ok(fresh.run("experience", "load", USER, f"experience/{USER}.json"))
+    journal = fresh.journal()
+    assert [c["message_id"] for c in journal["raw_catches"]] == ["<new@example.org>", "<newer@example.org>"]
+    assert journal["raw_catches_count"] == 2
+
+
+def test_merged_journal_keeps_raw_sources_when_document_is_empty() -> None:
+    from gomjobbar.experience_setup import merged_journal
+
+    stored = {"raw_catches": [{"message_id": "<one@example.org>"}], "raw_catches_count": 1, "raw_linkedin": "Profile text"}
+    merged = merged_journal(stored, {"schema": "gomjobbar.experience/v1", "raw_catches": [], "raw_linkedin": ""})
+    assert merged["raw_catches"] == stored["raw_catches"]
+    assert merged["raw_catches_count"] == 1
+    assert merged["raw_linkedin"] == "Profile text"
+    # A stale count is corrected even when the document leaves raw_catches out.
+    stale = merged_journal({"raw_catches": [], "raw_catches_count": 3}, {"schema": "gomjobbar.experience/v1"})
+    assert stale["raw_catches_count"] == 0

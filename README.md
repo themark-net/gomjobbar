@@ -30,15 +30,12 @@ Install every extra for imports and PDF output: `uv pip install -e '.[documents,
 
 ### Command line from zero
 
-`uv sync` does not install the `gomjobbar` command, because the project is not packaged for uv. Install it once into the project environment:
+`uv sync` installs the `gomjobbar` command into the project environment:
 
 ```bash
 uv sync --frozen
-uv pip install -e .
 uv run gomjobbar --help
 ```
-
-Or skip the install and run `uv run --frozen --with-editable . gomjobbar --help`.
 
 Keep your data outside the repository:
 

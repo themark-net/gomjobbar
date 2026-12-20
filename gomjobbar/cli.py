@@ -477,7 +477,7 @@ def _journal_json_arg(raw: str) -> Any:
             text = Path(name).read_text(encoding="utf-8-sig")
         except FileNotFoundError:
             raise ValueError(
-                f"FAIL: file not found: {name}\\n"
+                f"FAIL: file not found: {name}\n"
                 "Recovery: check the @FILE path, then run the command again. "
                 "Nothing was written and nothing was submitted."
             ) from None
@@ -531,6 +531,12 @@ def _cmd_experience_setup(args: argparse.Namespace, jb: GomJobbar) -> int:
         existing = jb.get_journal(args.user)
         jb.update_journal(args.user, merged_journal(existing, result["data"]))
         kept = sorted(k for k in (existing or {}) if k not in result["data"])
+        doc_user = result["data"].get("user_key")
+        if isinstance(doc_user, str) and doc_user and doc_user != args.user:
+            print(
+                f"Warning: {args.path} has user_key {doc_user!r}, which differs from {args.user!r}. "
+                f"It was loaded into the journal for {args.user}."
+            )
         print(f"Loaded {args.path} into the journal for {args.user}.")
         if kept:
             print(f"Kept journal keys: {', '.join(kept)}.")
