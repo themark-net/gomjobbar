@@ -16,6 +16,8 @@ Marking a row `submitted` records that you already applied. It stores `submitted
 
 A follow-up is due when the stage is `submitted`, `submitted_at` is set, `followed_up_at` is empty, and today's local date is on or after `follow_up_due`. Dismissed rows, rows that are not submitted, and rows already followed up are not due.
 
+A rejected or withdrawn application is never due. A row is closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` and carries an `outcome` whose `status` is `rejected` or `withdrawn` (case and surrounding spaces are ignored; a plain string `outcome` is read the same way). Other outcomes, such as `no_response`, leave the row due. A closed row with an unreadable `submitted_at` does not block the follow-up list. Closed rows still appear in `applications list`.
+
 Nothing is submitted. No reminder is emailed. Career-ops is not the store for this list.
 
 ### How to run
@@ -42,7 +44,7 @@ The journal comes from `GOMJOBBAR_DATA_DIR` or `JOURNAL_DB_PATH`, same as every 
 | `stage` says to track the job first | The URL is not on the list yet | `gomjobbar applications track USER --url URL`, then set the stage |
 | `stage` says the stage is unknown | The stage is not one of the five names | Use tracked, filling, ready, submitted, or dismissed. submitted only records that you already applied |
 | `followed-up` refuses | The row is missing, or it is not submitted | Track it, mark it submitted after you apply, then record the follow-up. This command does not submit |
-| `follow-up` prints "No follow-ups due." | Nothing is waiting, or today is before the due date | Exit 0. Run it again on or after `follow_up_due` |
+| `follow-up` prints "No follow-ups due." | Nothing is waiting, today is before the due date, or every waiting row is rejected or withdrawn | Exit 0. Run it again on or after `follow_up_due` |
 | `list` or `follow-up` says `submitted_at` is not a date | The stored stamp is not `YYYY-MM-DD` or an ISO timestamp | Set `submitted_at` to one of those forms, then run the command again. An empty `submitted_at` is not this error |
 
 ## Configuration / variables

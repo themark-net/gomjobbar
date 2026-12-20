@@ -7,6 +7,11 @@ logout does not drop the draft.
 A submitted row stores follow_up_due five local calendar days after
 submitted_at. followed_up_at records that the operator followed up.
 Nothing is sent. submitted_at stays a UTC timestamp.
+
+A row that was rejected or withdrawn is closed: its stage may be
+``rejected`` or ``withdrawn``, or it may stay ``submitted`` with an
+``outcome`` object whose ``status`` is ``rejected`` or ``withdrawn``.
+Closed rows are never due for follow-up.
 """
 
 from __future__ import annotations
@@ -24,6 +29,8 @@ APPLICATIONS_KEY = "applications"
 STAGES = ("tracked", "filling", "ready", "submitted", "dismissed")
 _ACTIVE = ("tracked", "filling", "ready", "submitted")
 FOLLOW_UP_DAYS = 5
+CLOSED_STAGES = ("rejected", "withdrawn")
+CLOSED_OUTCOMES = frozenset({"rejected", "withdrawn"})
 
 
 def utc_now() -> datetime:
@@ -258,7 +265,10 @@ def record_fill_page(
 
 
 def list_due_follow_ups(journal: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Submitted rows whose follow-up date has arrived and is not recorded yet."""
+    """Submitted rows whose follow-up date has arrived and is not recorded yet.
+
+    Rejected and withdrawn rows are never listed.
+    """
     rows = [_public(app) for app in _apps(journal or {}) if is_follow_up_due(app)]
     rows.sort(key=lambda row: str(row.get("updated_at") or ""), reverse=True)
     return rows
@@ -284,11 +294,37 @@ def record_follow_up(db: ExperienceJournalDB, user_key: str, url: str) -> dict[s
     return {"ok": True, "application": _public(app)}
 
 
+def is_closed(app: dict[str, Any]) -> bool:
+    """True when a row is rejected or withdrawn.
+
+    Closed means the stage is ``rejected`` or ``withdrawn``, or the row stays
+    ``submitted`` and carries an ``outcome`` whose ``status`` is ``rejected``
+    or ``withdrawn``. The status match ignores case and surrounding spaces.
+    Other outcomes (for example ``no_response``) do not close a row.
+    """
+    if str(app.get("stage") or "").strip().lower() in CLOSED_STAGES:
+        return True
+    outcome = app.get("outcome")
+    if isinstance(outcome, dict):
+        status = outcome.get("status")
+    elif isinstance(outcome, str):
+        status = outcome
+    else:
+        return False
+    return isinstance(status, str) and status.strip().lower() in CLOSED_OUTCOMES
+
+
 def unparseable_submitted_rows(journal: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Submitted rows whose submitted_at is present and not a date. Empty is not an error."""
+    """Submitted rows whose submitted_at is present and not a date. Empty is not an error.
+
+    Rejected and withdrawn rows are left out: they are never due, so a bad
+    date on one of them does not block the follow-up list.
+    """
     rows: list[dict[str, Any]] = []
     for app in _apps(journal or {}):
         if str(app.get("stage") or "") != "submitted":
+            continue
+        if is_closed(app):
             continue
         raw = str(app.get("submitted_at") or "").strip()
         if raw and _as_local_date(raw) is None:
@@ -297,8 +333,14 @@ def unparseable_submitted_rows(journal: dict[str, Any] | None) -> list[dict[str,
 
 
 def is_follow_up_due(app: dict[str, Any]) -> bool:
-    """True when a submitted row is waiting and today's local date is on or after the due date."""
+    """True when a submitted row is waiting and today's local date is on or after the due date.
+
+    A rejected or withdrawn row is never due, even when its stage is still
+    ``submitted`` (see :func:`is_closed`).
+    """
     if str(app.get("stage") or "") != "submitted":
+        return False
+    if is_closed(app):
         return False
     if not str(app.get("submitted_at") or "").strip():
         return False

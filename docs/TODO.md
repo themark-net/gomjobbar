@@ -1,11 +1,11 @@
-# Master ToDo List — gom-jobbar-grok4
+# Master ToDo List: Gom Jobbar
 
 **Purpose:** Single actionable backlog for humans and agents.  
 **Sources:** `docs/OPEN_QUESTIONS.md`, `docs/ARCHITECTURE.md`, code comments, CI/ops notes.  
 **Architecture *why*:** `docs/DECISIONS.md` (index: `docs/adr/README.md`).  
-**Last refreshed:** 2026-10-19 (branch `build/ajs-port`, ajs-port items 1–7). Decision 0025: T-0025 is partial (LinkedIn guest + freehire only). T-0028 PDF part is partial (local fpdf2 render + page verify + ATS text layer). Interview prep is docs-only (T-0051). JobSpy, logins, T-0027, Playwright, and apply/submit stay rejected. Draft #33 is still do-not-touch.
+**Last refreshed:** 2026-12-20 (`main` at `25821425`, after the Decision 0033 eligibility gates landed).
 
-Earlier refresh 2026-10-09 (main @ `00faa55`, PR #34): HTML scrapers, JobSpy, journal ROI, T-0025, T-0027, T-0028 were frozen. T-0025 is the only one of those that Decision 0025 reopened, and only for the two portals above.
+**Release state:** The public repository was published on 2026-12-18 as Apache 2.0 with fresh history (`e36018e`, "Initial public release (Apache 2.0)"; see `LICENSE` and `NOTICE`). Earlier development branches, pull requests, and issue numbers are not part of this repository, so older rows below that cite them are kept for orientation only. The package version is 0.2.0 (`pyproject.toml`). The next milestone is v1.0.0: use the shipped loop for real application packages and fix the breaks that show up, one at a time (Decision 0031; see `docs/PENDING-HANDOFF.md`).
 
 **Rules:**
 
@@ -31,6 +31,26 @@ Baseline: Phases B–I on `main`; public copy matches HITL (OQ-0014 answered; OQ
 | n/a | T-0025 / T-0027 / T-0028 | partial / waiting | T-0025 partial: two public GET portals (Decision 0025). T-0028 partial: local PDF verify only. T-0027 and JobSpy/Playwright still waiting. T-0026 ATS-gap already on main. |
 | — | T-0030–T-0034 | P3 | Privacy PDFs, A–F map, Reactive Resume, scheduled poll, Catchbox threading. |
 | — | T-0050 | P3 leftover | Optional Release PyInstaller → `gomjobbar.cli` + `mobile/*`. |
+
+---
+
+## v1.0.0 backlog
+
+One item at a time. Each item lands with behavior tests and `./scripts/ci-local.sh` green. The tool never submits.
+
+| ID | Status | Item | Done means |
+|----|--------|------|------------|
+| B-0001 | open | Exercise the shipped loop end to end on synthetic data (`./scripts/seed-sim-dogfood.sh`, `docs/ops/sim-dogfood-checklist.md`) and fix breaks one at a time | Each break found has a fix and a regression test |
+| B-0002 | done (this change) | `applications follow-up` skips rejected and withdrawn applications | A row with stage `rejected`/`withdrawn`, or stage `submitted` with `outcome.status` `rejected`/`withdrawn`, is never listed as due; active submitted rows past the window still are. `tests/test_follow_up_closed.py` |
+| B-0003 | open | Gate polish: negative numeric eligibility settings (`company_cap`, `company_window_days`, day limits) are accepted as-is and can disable a gate | Negative values are treated as malformed: fall back to the documented default and emit a `setting_notes` entry, with tests |
+| B-0004 | open | Gate polish: a structured location (for example `{"city": "...", "state": "CA"}`) silently skips the location check | Structured locations are read (or fail closed with a named check), with tests |
+| B-0005 | open | Gate polish: remote roles restricted to a non-US country or region (`Remote - Canada`, `Remote (EMEA)`, `Remote, United Kingdom`) pass for a US home country | Such roles fail or warn for a configured US home country, with tests |
+| B-0006 | open | Gate polish: add a test that pipeline commands (`intake --track`, `tailor`, `prepare`, `packs write`) honor `--override` | A test fails if `--override` is ignored on a pipeline command |
+| B-0007 | open | Gate scope decision: `synthesize`, `applications track`, and direct Streamlit calls are not gated (Decision 0033 lists the gated commands) | A decision records whether to gate them; implement if yes |
+| B-0008 | open | Gate polish: a `fill_pack.json` that is a directory or dangling symlink is treated as absent by `gate --artifacts`; echoed bad setting values in `setting_notes` are not truncated | Both fail closed or are bounded, with tests |
+| B-0009 | open | Record an application outcome from the CLI (for example rejected or withdrawn) so operators do not edit the journal by hand | A local command sets `outcome` on a tracked row, with tests; nothing is sent |
+
+Privacy gate leftovers from Decision 0031 stay low priority and do not block v1 (listed in `docs/PENDING-HANDOFF.md`).
 
 ---
 
@@ -124,6 +144,8 @@ No open P1 implementation. T-0022 stays parked unless a fetch walk dead-ends. T-
 | 2026-09-25 | **T-0020** send-check | `send_check` / `format_send_check`; five structural checks; advisory on Home |
 | 2026-09-25 | **T-0024** browser field memory (local ID reuse) | Decision 0023; `gomjobbar/field_fills.py`; extension under `gomjobbar/browser`. Origin niche catalog/tier also on main (pulls 25/29). |
 | 2026-10-19 | **ajs-port** Decision 0025 | MIT notice + unwired interview docs; PDF verify; ATS text layer; fresh-context review; LinkedIn guest + freehire; `rank`. `docs/ops/HANDOFF-ajs-port-2026-10-19.md`. |
+| 2026-12-18 | **Public Apache 2.0 release** | `e36018e`, fresh history; `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` |
+| 2026-12-20 | **Decision 0033** deterministic eligibility gates (`gomjobbar gate`) | `25821425`: location, deadline, pack age, rendered-PDF deny-list, title/track guards, company cap; fail closed on missing artifacts or PDFs; CI runs on `bot/**` branches. `docs/modules/gates.md` |
 
 ---
 

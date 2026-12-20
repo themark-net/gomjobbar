@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (follow-up skips closed applications)
+
+### Fixed
+
+- `gomjobbar applications follow-up` no longer lists rejected or withdrawn applications. A row counts as closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` with an `outcome` whose `status` is `rejected` or `withdrawn`. Active submitted rows past the follow-up window are still listed. A closed row with an unreadable `submitted_at` no longer blocks the follow-up list. See `docs/modules/applications.md`.
+
 ## [Unreleased] (2026-12-18 public cleanup)
 
 ### Changed
