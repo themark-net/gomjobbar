@@ -39,6 +39,10 @@ Do **not** create parallel `docs/adr/NNNN-*.md` files unless a new decision migr
 | [0027](../DECISIONS.md#decision-0027-fail-closed-on-restricted-drafts-2026-11-24) | Fail closed on restricted drafts | Accepted | 2026-11-24 |
 | [0028](../DECISIONS.md#decision-0028-defer-redirect-and-private-address-checks-on-job-fetch-2026-11-24) | Defer redirect and private-address checks on job fetch | Accepted (deferred) | 2026-11-24 |
 | [0029](../DECISIONS.md#decision-0029-normalize-draft-scans-and-count-follow-up-days-locally-2026-11-24) | Normalize draft scans and count follow-up days locally | Accepted | 2026-11-24 |
+| [0030](../DECISIONS.md#decision-0030-structural-b2-after-rc-3-denylist-kept-only-as-a-backstop-2026-11-24) | Structural B2 after rc-3; denylist kept only as a backstop | Accepted | 2026-11-24 |
+| [0031](../DECISIONS.md#decision-0031-freeze-the-privacy-gate-at-rc-10-2026-11-24) | Freeze the privacy gate at rc-10 | Accepted | 2026-11-24 |
+| [0032](../DECISIONS.md#decision-0032-experience-graph-is-an-optional-layer-on-the-journal-2026-11-25) | Experience graph is an optional layer on the journal | Accepted | 2026-11-25 |
+| [0033](../DECISIONS.md#decision-0033-deterministic-eligibility-gates-before-tailor-and-handoff-2026-12-17) | Deterministic eligibility gates before tailor and handoff | Accepted | 2026-12-17 |
 
 ## How to add a decision
 

@@ -975,6 +975,25 @@ Validation is opt-in through `gomjobbar experience validate FILE`, which checks 
 - Forcing every journal write through the new validator. Rejected: that would break existing string-skill journals and the raw-first rule.
 - Free-form layer and depth strings with no closed list. Rejected: matching needs a stable vocabulary; the lists can grow later by a new decision.
 
+## Decision 0033: Deterministic eligibility gates before tailor and handoff (2026-12-17)
+
+**Status:** Accepted
+**Date:** 2026-12-17
+
+Location knockouts, closed deadlines, stale packs, deny-listed terms in a rendered PDF, off-track titles, and too many applications to one employer were slipping through because nothing checked them as data. Fit score and the privacy scan do not answer those questions.
+
+**Decision:** `gomjobbar/gates.py` runs those checks as pure functions of the posting, the journal, and a clock. Preferences live on the journal key `eligibility` (home state, allowed states, deny-list, title guards, and the numeric thresholds). Env vars with the `GOMJOBBAR_` prefix override that key for one process. Defaults are generic: company cap 2 in a 30-day window, posting warn/fail at 21/45 days, pack warn/fail at 7/14 days. Deny-list and title guards are empty until the journal sets them. Nothing in the repo names a person, an employer, or a home.
+
+A hard failure blocks `job intake --track`, `tailor`, `prepare`, `packs write`, and the PDF deny-list inside `pdf`. `gomjobbar gate` is the explicit review command and exits 1 on a hard failure. `--override` records the failure and lets that command continue. `--referred` overrides only the title guard and the company cap. Nothing is submitted (Decision 0006). `rank` prints `ineligible` or `gate-warn` on a lead and does not drop or tailor it.
+
+**Rejected alternatives:**
+
+- Asking a model whether the candidate is eligible. Rejected: these checks are dates, state lists, and strings. A model can miss a state list that a parser can name.
+- Hardcoding one person's state, deny-list, or target track in code or tests. Rejected: this repo stays reusable. The journal holds that data.
+- Auto-skipping an ineligible lead with no report. Rejected: the operator has to see the parsed location, date, term, or count.
+
+**References:** `gomjobbar/gates.py`, `gomjobbar/cli.py` (`gate`, and the hooks on intake, tailor, prepare, pdf, packs write, rank), `docs/modules/gates.md`, Decision 0006, Decision 0027.
+
 ## How to Add a New Decision
 
 1. Prefer the portable `/adr` skill (it appends here when `docs/DECISIONS.md` exists).

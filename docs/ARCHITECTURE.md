@@ -75,7 +75,8 @@ Domain helpers
   - catchbox.py   IMAP test + message → catch record
   - pdf_render.py local CV/letter PDF + page verify (Decision 0025); career-ops still owns its own PDFs
   - review.py      fresh-context reviewer (Decision 0025); never submits. Company-site research is not in this PR
-  - rank.py        batch assess_job_fit over job_leads; --write stores job_rank; never tailors or submits
+  - rank.py        batch assess_job_fit over job_leads; --write stores job_rank; never tailors or submits. Rows carry an eligibility label (Decision 0033)
+  - gates.py       deterministic location, deadline, freshness, PDF deny-list, title/track, and company-cap checks (Decision 0033). Never submits
   - docs/third_party/ai-job-search/  interview-prep copies (MIT, Decision 0025); not wired
   - job_control.py  LLM timeout / budget / smoke preflight (not a product surface)
   - sim_dogfood.py  dummy journal seed for offline Poll→Handoff (T-0043)
@@ -109,6 +110,7 @@ External
 | Sim dogfood pack | [modules/sim-dogfood.md](modules/sim-dogfood.md) |
 | PDF render + verify | [modules/pdf.md](modules/pdf.md) |
 | Drafter review | [modules/review.md](modules/review.md) |
+| Eligibility gates | [modules/gates.md](modules/gates.md) |
 
 Thin shim: `gom_jobbar.py` re-exports for old import paths. Entry point: `gomjobbar.cli:main_cli` (`pyproject.toml`).
 

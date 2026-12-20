@@ -1,6 +1,6 @@
 """Minimal CLI (console_script entry + python -m support).
 
-Commands: journal, skills, role, applications, score, synthesize, tailor, fact-sheet, prepare, import, catch, discover, distill, asks, leads, job, capture, packs, ats-audit, pdf, review, rank.
+Commands: journal, skills, role, applications, score, synthesize, tailor, fact-sheet, prepare, import, catch, discover, distill, asks, leads, job, capture, packs, ats-audit, pdf, review, rank, gate.
 - `discover --niche`: seeded niche boards (T-0024 / #24). Offline unless `--fetch` (read-only GET, never submits).
 - `tailor`: full tailored application artifacts for a single job.
 - `asks`: identify / fill / create / file / list sticky application-prompt answers (Phase C / Decision 0015).
@@ -95,6 +95,80 @@ def _print_bad_submitted(rows: list[dict]) -> None:
         "then run the command again. Nothing was sent."
     )
     _print_application_rows(rows)
+
+
+def _add_gate_flags(parser: argparse.ArgumentParser, *, referred: bool = True) -> None:
+    """Human override for a hard eligibility failure. Never submits."""
+    parser.add_argument(
+        "--override",
+        action="store_true",
+        help="Record a hard eligibility failure and continue. Does not submit.",
+    )
+    if referred:
+        parser.add_argument(
+            "--referred",
+            action="store_true",
+            help="Referred or recruiter-invited. Overrides the title guard and the company cap only.",
+        )
+
+
+def _pipeline_gate(
+    jb: GomJobbar,
+    user: str,
+    job: dict | None,
+    *,
+    override: bool = False,
+    referred: bool = False,
+    html: str = "",
+    pack: dict | None = None,
+    pdf_paths: list[Path] | None = None,
+    http_status: int | None = None,
+    fetch_error: str = "",
+    extra_deny_terms: list[str] | None = None,
+    narrate: bool = False,
+) -> tuple[dict, int]:
+    """Print warn/fail lines. Return ``(report, 1)`` when a hard failure blocks the caller."""
+    from .gates import evaluate_gates, format_gate_text
+
+    journal = jb.get_journal(user) or {}
+    report = evaluate_gates(
+        journal,
+        job,
+        pdf_paths=pdf_paths,
+        pack=pack,
+        html=html,
+        http_status=http_status,
+        fetch_error=fetch_error,
+        referred=referred,
+        extra_deny_terms=extra_deny_terms,
+    )
+    text = format_gate_text(report, include_pass=narrate)
+    if text:
+        print(text)
+    if report.get("status") == "FAIL" and override:
+        print(
+            "override: --override set. The failure stands and this command continues. "
+            "Nothing was submitted by the gate."
+        )
+        return report, 0
+    if report.get("status") == "FAIL":
+        return report, 1
+    return report, 0
+
+
+def _journal_pack(journal: dict | None, pack_id: str | None) -> dict | None:
+    if not isinstance(journal, dict):
+        return None
+    raw = journal.get("fill_packs") or []
+    if not isinstance(raw, list):
+        return None
+    packs = [row for row in raw if isinstance(row, dict)]
+    if pack_id:
+        for row in packs:
+            if str(row.get("id") or "") == pack_id:
+                return row
+        return None
+    return packs[-1] if packs else None
 
 
 def _missing_journal(user: str) -> int:
@@ -521,6 +595,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="With --review, force the offline reviewer. Do not call Ollama.",
     )
+    _add_gate_flags(p_t)
 
     p_fs = sub.add_parser(
         "fact-sheet",
@@ -558,6 +633,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         help="Base dir for per-job artifacts. Default is <data-dir>/artifacts.",
     )
     p_p.add_argument("--print-tracker", action="store_true", help="Print tracker addition TSV rows (in addition to writing per-job files)")
+    _add_gate_flags(p_p)
 
     p_i = sub.add_parser("import", help="Import LinkedIn export, PDF, TXT, DOCX, or career-ops cv into the journal")
     p_i.add_argument("user", help="user key (e.g. email)")
@@ -682,6 +758,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Record the job on the application list. Does not submit.",
     )
+    _add_gate_flags(p_ji)
 
     p_cap = sub.add_parser(
         "capture",
@@ -779,6 +856,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Write even with open required slots (explicit Continue-warn). Never silent.",
     )
+    _add_gate_flags(p_pw)
     p_ats = sub.add_parser(
         "ats-audit",
         help="Deterministic ATS keyword coverage vs journal (no LLM). Additive to Gom-Jabbar score — never fabricates missing terms.",
@@ -804,6 +882,17 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     p_pdf.add_argument("--job-url", metavar="URL", help="Fetch a public posting and use it for bullet relevance")
     p_pdf.add_argument("--cv-pages", type=int, default=None, help="Expected CV pages (default 2, or GOMJOBBAR_CV_PAGES)")
     p_pdf.add_argument("--letter-pages", type=int, default=None, help="Expected letter pages (default 1, or GOMJOBBAR_LETTER_PAGES)")
+    p_pdf.add_argument(
+        "--deny-term",
+        action="append",
+        default=[],
+        help="Extra rendered-PDF deny-list term for this run. Repeatable. Does not submit.",
+    )
+    p_pdf.add_argument(
+        "--override",
+        action="store_true",
+        help="Record a deny-list failure and exit 0. Does not submit.",
+    )
 
     p_review = sub.add_parser(
         "review",
@@ -849,6 +938,21 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Score with Grok. Default is local Ollama when it is up, otherwise the heuristic.",
     )
+
+    p_gate = sub.add_parser(
+        "gate",
+        help="Deterministic eligibility gate (location, deadline, freshness, PDF deny-list, title, company cap). Does not submit.",
+    )
+    p_gate.add_argument("user", help="user key whose journal holds eligibility preferences")
+    p_gate.add_argument("--job", metavar="JSON", help="Job posting as JSON")
+    p_gate.add_argument("--job-url", metavar="URL", help="Fetch one public posting and gate it. 404 is a hard failure.")
+    p_gate.add_argument("--html", metavar="FILE", help="Saved posting HTML. Does not open the network.")
+    p_gate.add_argument("--pdf", action="append", default=[], metavar="FILE", help="Rendered PDF to scan. Repeatable.")
+    p_gate.add_argument("--artifacts", metavar="DIR", help="Directory with cv.pdf, cover_letter.pdf, or fill_pack.json")
+    p_gate.add_argument("--pack-id", help="Journal fill pack to age-check")
+    p_gate.add_argument("--deny-term", action="append", default=[], help="Extra deny-list term for this run. Repeatable.")
+    p_gate.add_argument("--json", action="store_true", help="Print the gate report as JSON")
+    _add_gate_flags(p_gate)
 
     args = parser.parse_args(argv)
     jb = GomJobbar()
@@ -962,6 +1066,16 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
                 "Recovery: rerun with --output ./artifacts/job."
             )
             return 1
+
+        _gate_report, gate_code = _pipeline_gate(
+            jb,
+            args.user,
+            job,
+            override=bool(getattr(args, "override", False)),
+            referred=bool(getattr(args, "referred", False)),
+        )
+        if gate_code:
+            return gate_code
 
         if getattr(args, "smoke", False):
             from .job_control import JobControl
@@ -1095,6 +1209,16 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
             title = job.get("title") or job.get("url", "unknown-job")
             print(f"\n--- [{i}/{len(jobs)}] {title} ---")
             try:
+                _gate_report, gate_code = _pipeline_gate(
+                    jb,
+                    args.user,
+                    job,
+                    override=bool(getattr(args, "override", False)),
+                    referred=bool(getattr(args, "referred", False)),
+                )
+                if gate_code:
+                    blocked = True
+                    continue
                 package = jb.generate_tailored_application(args.user, job)
                 draft_status = str(package.get("status") or "")
                 print(f"Status: {draft_status or 'PASS'}")
@@ -1360,6 +1484,9 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     if args.cmd == "rank":
         return _cmd_rank(jb, args)
 
+    if args.cmd == "gate":
+        return _cmd_gate(jb, args)
+
     return 0
 
 
@@ -1439,6 +1566,10 @@ def _cmd_rank(jb: GomJobbar, args: argparse.Namespace) -> int:
             flags += " budget"
         if row.get("skipped"):
             flags += " skipped"
+        if row.get("eligibility") == "fail":
+            flags += " ineligible"
+        elif row.get("eligibility") == "warn":
+            flags += " gate-warn"
         print(
             f"{row['score']:>6}  {row['verdict']:<10}  {row['backend']:<22}  "
             f"{row['title']} @ {row['company']}{flags}"
@@ -1494,6 +1625,23 @@ def _cmd_pdf(jb: GomJobbar, args: argparse.Namespace) -> int:
         cv_pages=getattr(args, "cv_pages", None),
         letter_pages=getattr(args, "letter_pages", None),
     )
+    deny_paths = [path for path in (artifacts / "cv.pdf", artifacts / "cover_letter.pdf") if path.is_file()]
+    extra_terms = [str(term) for term in (getattr(args, "deny_term", None) or []) if str(term).strip()]
+    from .gates import load_eligibility
+
+    configured, _explicit = load_eligibility(jb.get_journal(args.user) or {})
+    if configured.get("deny_terms") or extra_terms:
+        deny_report, deny_code = _pipeline_gate(
+            jb,
+            args.user,
+            None,
+            override=bool(getattr(args, "override", False)),
+            pdf_paths=deny_paths,
+            extra_deny_terms=extra_terms,
+        )
+        report["deny_list"] = deny_report
+    else:
+        deny_code = 0
     (artifacts / "pdf_verify.json").write_text(_json.dumps(report, indent=2) + "\n", encoding="utf-8")
     layer = _pdf_text_layer(jb, args.user, artifacts, job)
     (artifacts / "ats_text_layer.json").write_text(_json.dumps(layer, indent=2) + "\n", encoding="utf-8")
@@ -1509,6 +1657,8 @@ def _cmd_pdf(jb: GomJobbar, args: argparse.Namespace) -> int:
     print("submitted=false. Nothing was sent.")
     failed = any((report.get(label) or {}).get("status") == "FAIL" for label in ("cv", "letter"))
     if layer.get("status") == "FAIL":
+        failed = True
+    if deny_code:
         failed = True
     return 1 if failed else 0
 
@@ -1742,6 +1892,114 @@ _INTAKE_RECOVERY = (
 )
 
 
+def _cmd_gate(jb: GomJobbar, args: argparse.Namespace) -> int:
+    """Explicit eligibility review. Exit 1 on a hard failure unless ``--override``. Never submits."""
+    from .gates import evaluate_gates, fetch_posting, format_gate_text
+
+    sources = sum(bool(getattr(args, name, None)) for name in ("job", "job_url", "html"))
+    pdfs = [str(item) for item in (getattr(args, "pdf", None) or []) if str(item).strip()]
+    artifacts = getattr(args, "artifacts", None)
+    pack_id = getattr(args, "pack_id", None)
+    if sources > 1:
+        print("FAIL: pass at most one of --job, --job-url, or --html.")
+        print("Recovery: rerun with one posting source. Nothing was submitted.")
+        return 1
+    if sources == 0 and not pdfs and not artifacts and not pack_id:
+        print("FAIL: pass a posting, --pdf, --artifacts, or --pack-id.")
+        print("Recovery: gomjobbar gate USER --job '{...}' or --pdf cv.pdf. Nothing was submitted.")
+        return 1
+    if jb.get_journal(args.user) is None:
+        return _missing_journal(args.user)
+
+    job: dict | None = None
+    html = ""
+    http_status: int | None = None
+    fetch_error = ""
+    if getattr(args, "job", None):
+        try:
+            job = _job_from_pasted_json(args.job)
+        except (json.JSONDecodeError, ValueError) as exc:
+            print(f"FAIL: could not read --job JSON: {exc}")
+            print("Recovery: pass a JSON object with title and description. Nothing was submitted.")
+            return 1
+    elif getattr(args, "html", None):
+        path = Path(args.html).expanduser()
+        try:
+            html = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"FAIL: could not read {path}: {exc}")
+            print("Recovery: pass a saved posting file. Nothing was submitted.")
+            return 1
+        job = parse_job_posting(html, posting_url_from_html(html))
+    elif getattr(args, "job_url", None):
+        if not http_job_url(args.job_url):
+            print("FAIL: refusing a non-http URL.")
+            print("Recovery: pass an https posting, --html, or --job JSON. Nothing was submitted.")
+            return 1
+        fetched = fetch_posting(args.job_url)
+        http_status = fetched.get("http_status")
+        fetch_error = str(fetched.get("error") or "")
+        html = str(fetched.get("html") or "")
+        if html and http_status not in {404, 410}:
+            job = parse_job_posting(html, args.job_url)
+        else:
+            job = {"title": "", "description": "", "url": args.job_url, "source_url": args.job_url}
+
+    if artifacts:
+        art = Path(artifacts)
+        for name in ("cv.pdf", "cover_letter.pdf"):
+            path = art / name
+            if path.is_file() and str(path) not in pdfs:
+                pdfs.append(str(path))
+
+    journal = jb.get_journal(args.user) or {}
+    pack = _journal_pack(journal, pack_id)
+    if pack is None and artifacts:
+        pack_path = Path(artifacts) / "fill_pack.json"
+        if pack_path.is_file():
+            try:
+                loaded = json.loads(pack_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                loaded = None
+            if isinstance(loaded, dict):
+                pack = loaded
+    if pack_id and pack is None:
+        print(f"FAIL: pack {pack_id} was not found.")
+        print("Recovery: gomjobbar packs list USER, then pass that --pack-id. Nothing was submitted.")
+        return 1
+
+    report = evaluate_gates(
+        journal,
+        job,
+        pdf_paths=pdfs or None,
+        pack=pack if (pack_id or artifacts) else None,
+        html=html,
+        http_status=http_status,
+        fetch_error=fetch_error,
+        referred=bool(getattr(args, "referred", False)),
+        extra_deny_terms=[str(term) for term in (getattr(args, "deny_term", None) or [])],
+    )
+    if bool(getattr(args, "override", False)):
+        report = dict(report)
+        report["overridden"] = True
+    if bool(getattr(args, "json", False)):
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_gate_text(report, include_pass=True))
+        if report.get("status") != "FAIL":
+            print("Nothing was submitted.")
+    if report.get("status") == "FAIL" and bool(getattr(args, "override", False)):
+        if not bool(getattr(args, "json", False)):
+            print(
+                "override: --override set. The failure stands and this command continues. "
+                "Nothing was submitted."
+            )
+        return 0
+    if report.get("status") == "FAIL":
+        return 1
+    return 0
+
+
 def _print_intake_job(job: dict) -> None:
     print(f"title: {job.get('title') or ''}")
     print(f"company: {job.get('company') or ''}")
@@ -1782,6 +2040,7 @@ def _cmd_job_intake(jb: GomJobbar, args: argparse.Namespace) -> int:
         return _missing_journal(user)
 
     job: dict | None = None
+    page = ""
     if getattr(args, "job_url", None):
         if not http_job_url(args.job_url):
             print("FAIL: refusing a non-http URL.")
@@ -1812,6 +2071,7 @@ def _cmd_job_intake(jb: GomJobbar, args: argparse.Namespace) -> int:
             return 1
 
     assert job is not None
+    page_html = page if getattr(args, "html", None) else ""
     page_url = str(job.get("url") or job.get("source_url") or "").strip()
     if page_url and not http_job_url(page_url):
         print("FAIL: refusing a non-http URL.")
@@ -1823,6 +2083,16 @@ def _cmd_job_intake(jb: GomJobbar, args: argparse.Namespace) -> int:
         return 1
 
     _print_intake_job(job)
+    _gate_report, gate_code = _pipeline_gate(
+        jb,
+        user,
+        job,
+        override=bool(getattr(args, "override", False)),
+        referred=bool(getattr(args, "referred", False)),
+        html=page_html,
+    )
+    if gate_code:
+        return gate_code
     if not getattr(args, "track", False):
         print("Nothing was submitted.")
         return 0
@@ -1839,6 +2109,7 @@ def _cmd_job_intake(jb: GomJobbar, args: argparse.Namespace) -> int:
         url=page_url,
         title=str(job.get("title") or ""),
         description=str(job.get("description") or ""),
+        company=str(job.get("company") or ""),
     )
     if not result.get("ok"):
         print(f"FAIL: {result.get('error') or 'Could not track that job.'}")
@@ -2098,6 +2369,18 @@ def _cmd_packs(jb: GomJobbar, args: argparse.Namespace) -> int:
             job, err = _resolve_job_from_args(args, jb)
             if err is not None:
                 return err
+        pack = _journal_pack(jb.get_journal(args.user), getattr(args, "pack_id", None))
+        if pack is not None:
+            _gate_report, gate_code = _pipeline_gate(
+                jb,
+                args.user,
+                job,
+                override=bool(getattr(args, "override", False)),
+                referred=bool(getattr(args, "referred", False)),
+                pack=pack,
+            )
+            if gate_code:
+                return gate_code
         result = jb.packs_write(
             args.user,
             args.output,

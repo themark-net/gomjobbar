@@ -71,6 +71,8 @@ uv run gomjobbar ats-audit me@example.com --job-url https://...
 uv run gomjobbar pdf me@example.com --artifacts ./artifacts/job --job '{"title":"...","description":"..."}'
 uv run gomjobbar review me@example.com --artifacts ./artifacts/job --job '{"title":"...","description":"..."}'
 uv run gomjobbar rank me@example.com --source mailbox
+uv run gomjobbar gate me@example.com --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote","description":"..."}'
+uv run gomjobbar gate me@example.com --pdf ./artifacts/job/cv.pdf --json
 uv run gomjobbar applications list me@example.com
 uv run gomjobbar capture land me@example.com --file ./note.wav --source mobile-fixture --dedupe-key phone-1
 ```

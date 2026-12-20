@@ -101,6 +101,7 @@ def track_job(
     url: str,
     title: str = "",
     description: str = "",
+    company: str = "",
 ) -> dict[str, Any]:
     clean = (url or "").strip()
     if not http_job_url(clean):
@@ -115,6 +116,7 @@ def track_job(
             "url": clean,
             "host": _host(clean),
             "title": (title or clean)[:180],
+            "company": (company or "")[:180],
             "description": (description or "")[:12000],
             "stage": "tracked",
             "pages": [],
@@ -130,6 +132,8 @@ def track_job(
             app["title"] = title[:180]
         if description and len(description) >= len(str(app.get("description") or "")):
             app["description"] = description[:12000]
+        if company and not str(app.get("company") or "").strip():
+            app["company"] = company[:180]
         app["updated_at"] = now
     _store(db, user_key, journal, apps)
     return {"ok": True, "application": _public(app)}

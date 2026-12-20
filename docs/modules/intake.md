@@ -41,7 +41,7 @@ uv run gomjobbar prepare <user> --from-career-ops --limit 5
 
 | Symptom | Likely cause | Recovery |
 |---------|--------------|----------|
-| `job intake` exits non-zero | Non-http URL, authwall, empty page, boilerplate title, or thin or script-only description | Paste `--job` JSON or pass `--html` of a saved posting. Nothing was submitted |
+| `job intake` exits non-zero | Non-http URL, authwall, empty page, boilerplate title, thin or script-only description, or an eligibility gate failure | Paste `--job` JSON or pass `--html` of a saved posting. A gate failure names the parsed location or date. `--override` continues. Nothing was submitted |
 | Failed to load job from URL | JS-heavy ATS / bot wall | `job intake --html` of a saved page, or paste JSON via `--job`. See OQ-0006 |
 | Discover empty | No pipeline / wrong CAREER_OPS_PATH | Set path; check career-ops `data/pipeline.md` |
 | `discover --niche --fetch` FAIL, no public feed | Board has `fetch.kind=none` (most of the seed, including Dynamite Jobs) | Paste one job URL into `tailor --job-url`. Do not add a scraper button. |
@@ -61,7 +61,8 @@ There is no Playwright setting. Saved HTML and pasted JSON are the recovery when
 
 ### Entry points
 
-- `parse_job_posting(html, url) -> dict` (no I/O)
+- `parse_job_posting(html, url) -> dict` (no I/O). Also copies `location`, `date_posted`, and `deadline` when JSON-LD or a Workday blob has them.
+- `posting_facts(html) -> {location, date_posted, deadline}`
 - `load_job_from_url(url) -> dict` (fetch, then `parse_job_posting`)
 - `posting_url_from_html(html) -> str`
 - `http_job_url(url) -> bool`
@@ -72,7 +73,7 @@ There is no Playwright setting. Saved HTML and pasted JSON are the recovery when
 
 ### Data shapes
 
-Job dict (flexible): at least `title`, `description`; often `url`, `requirements`, company fields.
+Job dict (flexible): at least `title`, `description`; often `url`, `requirements`, `company`, `location`, `date_posted`, and `deadline`.
 
 ### Callers / callees
 
@@ -83,7 +84,7 @@ CLI `leads` / `job load` / `job intake` / synthesize/tailor/prepare/discover; St
 - JSON-LD is preferred. Host fallbacks fill gaps. Script and style text is not a description.
 - A thin or boilerplate result is not a successful `job intake`. `job load --from-lead` still prints stored fields and exits 0 (Decision 0016).
 - career-ops discovery is read-only on pipeline files.
-- `--track` writes the existing `applications` row only. Nothing is submitted.
+- `--track` writes the existing `applications` row only, after the eligibility gate passes. A hard failure does not record the job. Nothing is submitted.
 
 ### Extension points
 

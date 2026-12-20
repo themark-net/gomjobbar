@@ -284,6 +284,101 @@ def _from_json_ld(html: str) -> dict[str, str]:
     }
 
 
+def posting_facts(html: str) -> dict[str, str]:
+    """Location and date strings from JSON-LD or a Workday blob. Empty when absent.
+
+    These fields are optional. A page with no location or dates still parses.
+    """
+    facts = {"location": "", "date_posted": "", "deadline": ""}
+    for data in _json_ld_blocks(html or ""):
+        candidates = data if isinstance(data, list) else [data]
+        if isinstance(data, dict) and "@graph" in data:
+            candidates = data["@graph"]
+        for item in candidates:
+            if not isinstance(item, dict) or not _is_job_type(item.get("@type")):
+                continue
+            _copy_fact(facts, "location", _jsonld_location(item))
+            _copy_fact(facts, "date_posted", str(item.get("datePosted") or ""))
+            _copy_fact(facts, "deadline", str(item.get("validThrough") or ""))
+    info = _workday_info(html or "")
+    if info:
+        _copy_fact(facts, "location", _workday_location(info))
+        _copy_fact(facts, "date_posted", str(info.get("startDate") or info.get("postedOn") or ""))
+        _copy_fact(facts, "deadline", str(info.get("endDate") or info.get("closeDate") or ""))
+    return facts
+
+
+def _copy_fact(facts: dict[str, str], key: str, value: str) -> None:
+    text = _html_to_text(value).strip()
+    if text and not facts.get(key):
+        facts[key] = text
+
+
+def _jsonld_location(item: dict[str, Any]) -> str:
+    parts: list[str] = []
+    parts.extend(_place_bits(item.get("jobLocation")))
+    parts.extend(_place_bits(item.get("applicantLocationRequirements")))
+    kind = str(item.get("jobLocationType") or "")
+    if "TELECOMMUTE" in kind.upper() and "Remote" not in parts:
+        parts.append("Remote")
+    deduped: list[str] = []
+    for part in parts:
+        if part and part not in deduped:
+            deduped.append(part)
+    return ", ".join(deduped)
+
+
+def _place_bits(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        bits: list[str] = []
+        for item in value:
+            bits.extend(_place_bits(item))
+        return bits
+    if isinstance(value, str):
+        text = value.strip()
+        return [text] if text else []
+    if not isinstance(value, dict):
+        return []
+    raw_address = value.get("address")
+    address = raw_address if isinstance(raw_address, dict) else value
+    bits = []
+    for key in (
+        "addressLocality",
+        "addressRegion",
+        "addressCountry",
+        "name",
+        "city",
+        "region",
+        "country",
+        "descriptor",
+    ):
+        text = str(address.get(key) or "").strip()
+        if text and text not in bits:
+            bits.append(text)
+    return bits
+
+
+def _workday_info(html: str) -> dict[str, Any] | None:
+    blob = _object_with_key(html, "jobPostingInfo")
+    if not blob:
+        return None
+    info = _dig(blob, "jobPostingInfo")
+    return info if isinstance(info, dict) else None
+
+
+def _workday_location(info: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("location", "locations", "additionalLocations"):
+        parts.extend(_place_bits(info.get(key)))
+    deduped: list[str] = []
+    for part in parts:
+        if part and part not in deduped:
+            deduped.append(part)
+    return ", ".join(deduped)
+
+
 def _balanced_object(text: str, start: int) -> str | None:
     if start < 0 or start >= len(text) or text[start] != "{":
         return None
@@ -659,6 +754,10 @@ def parse_job_posting(html: str, url: str = "") -> Dict[str, Any]:
     }
     if company:
         result["company"] = company
+    facts = posting_facts(page)
+    for key in ("location", "date_posted", "deadline"):
+        if facts.get(key) and not str(result.get(key) or "").strip():
+            result[key] = facts[key]
     return result
 
 

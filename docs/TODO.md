@@ -36,7 +36,7 @@ Baseline: Phases B–I on `main`; public copy matches HITL (OQ-0014 answered; OQ
 
 ## Now (P0) — do next
 
-No open P0. Decision 0023 browser field memory and origin niche catalog tier are both landed. Decision 0025 landed two read-only portal searches and a local PDF check. JobSpy, Playwright, T-0027, and the rest of T-0028 stay waiting. Do not fan out. No Feature GO.
+No open P0. Decision 0023 browser field memory and origin niche catalog tier are both landed. Decision 0025 landed two read-only portal searches and a local PDF check. Decision 0033 landed deterministic eligibility gates (`gomjobbar gate`: location, deadline, pack age, rendered-PDF deny-list, title/track, company cap). JobSpy, Playwright, T-0027, and the rest of T-0028 stay waiting. Do not fan out. No Feature GO.
 
 ---
 

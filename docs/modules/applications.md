@@ -69,7 +69,7 @@ There is no follow-up interval setting. Five days is the rule until a later slic
 
 ### Data shape
 
-One object in `journal["applications"]`: `id`, `url`, `host`, `title`, `description`, `stage`, `pages`, `created_at`, `updated_at`, `submitted_at`, and, once submitted or followed up, `follow_up_due` and `followed_up_at`.
+One object in `journal["applications"]`: `id`, `url`, `host`, `title`, `company` (when intake or `track_job` was given one), `description`, `stage`, `pages`, `created_at`, `updated_at`, `submitted_at`, and, once submitted or followed up, `follow_up_due` and `followed_up_at`. The company cap in Decision 0033 counts active rows with the same normalized company name.
 
 `set_stage(..., "submitted")` refreshes `submitted_at` and `follow_up_due` and sets `followed_up_at` to `""` (Decision 0027). URL checks use `http_job_url` (http or https, and a host). `record_fill_page` is unchanged.
 

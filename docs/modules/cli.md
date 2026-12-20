@@ -54,7 +54,8 @@ python -m gomjobbar ...
 | `ats-audit` | deterministic ATS keyword coverage vs journal (no LLM). `--pdf FILE` checks the rendered text layer (contact, section order, keyword drift) |
 | `pdf` | render `tailored_resume.md` + `cover_letter.md` to PDF, verify page counts, cut lowest-relevance bullets if too long (Decision 0025). Uses `*.revised.md` only when `review.json` records that file as applied and verified. Does not submit |
 | `review` | fresh-context review of the drafts in `--artifacts`. Local Ollama when that model is installed, otherwise the heuristic (`--heuristic` forces offline). Does not fetch a company site. Does not submit |
-| `rank` | score `job_leads` best-first. Default backend is local Ollama, else heuristic. `--cloud` opts into Grok. `--fetch` loads a LinkedIn guest posting or a freehire API URL. Other hosts are skipped. `--write` stores `job_rank`. Does not tailor or submit |
+| `rank` | score `job_leads` best-first. Default backend is local Ollama, else heuristic. `--cloud` opts into Grok. `--fetch` loads a LinkedIn guest posting or a freehire API URL. Other hosts are skipped. `--write` stores `job_rank`. A row marked `ineligible` or `gate-warn` failed or warned on the eligibility gate (Decision 0033). Does not tailor or submit |
+| `gate` | Deterministic location, deadline, freshness, rendered-PDF deny-list, title/track, and company-cap checks (Decision 0033). `--job`, `--html`, or `--job-url`, plus `--pdf`, `--artifacts`, or `--pack-id`. `--json` prints the report. Exit 1 on FAIL. `--override` records the failure and exits 0. `--referred` skips only the title guard and the company cap. Does not submit |
 
 ### Failure modes
 
@@ -74,7 +75,8 @@ python -m gomjobbar ...
 | `applications stage` exits non-zero | Bad URL, unknown stage, or the job is not tracked yet | Read the `Recovery` line. Track the URL first. `submitted` only records that you already applied. |
 | `applications followed-up` exits non-zero | The row is missing or not submitted | Track it, mark it submitted after you apply, then record the follow-up. Nothing was sent. |
 | `applications follow-up` prints no rows | Nothing is due | Exit 0. That includes an empty list, a date before `follow_up_due`, dismissed rows, and rows already followed up. |
-| `job intake` exits non-zero | Missing journal, unreadable file, non-http URL, or a page with no usable title and description | Read the `Recovery` line. Create the journal, or paste `--job` JSON, or pass `--html` of a saved posting. Nothing was submitted. |
+| `job intake` exits non-zero | Missing journal, unreadable file, non-http URL, a page with no usable title and description, or an eligibility gate failure (location, deadline, title, company cap) | Read the `Recovery` line. Create the journal, paste `--job` JSON, or pass `--html`. `--override` continues after a gate failure. `--referred` skips the title guard and company cap only. Nothing was submitted. |
+| `gate` exits 1 | A hard check failed | Read the check line. Fix the posting or the `eligibility` key, or pass `--override`. Nothing was submitted. |
 
 ## Configuration / variables
 
@@ -96,6 +98,11 @@ CLI inherits CONFIG via `GomJobbar()`. Artifact paths come from flags (`--output
 | `--fetch` | `rank` | off. LinkedIn guest detail and the freehire API only. Every other host is skipped with a warning and zero requests. Never submits |
 | `--cloud` | `rank` | off. Score with Grok. Without it the backend is `ollama:<model>` or `heuristic` |
 | `--heuristic` | `review`, `tailor --review` | off. Force the offline reviewer |
+| `eligibility` | `gate`, `job intake`, `tailor`, `prepare`, `packs write`, `pdf`, `rank` | Journal key. See [gates.md](gates.md). Env `GOMJOBBAR_HOME_STATE`, `GOMJOBBAR_DENY_TERMS`, `GOMJOBBAR_COMPANY_CAP`, and the other `GOMJOBBAR_*` threshold names override it |
+| `--override` | `gate`, `job intake`, `tailor`, `prepare`, `packs write`, `pdf` | off. A hard gate failure still prints and the command continues. Does not submit |
+| `--referred` | `gate`, `job intake`, `tailor`, `prepare`, `packs write` | off. Skips the title guard and the company cap only |
+| `--json` | `gate` | off. Print the gate report as JSON |
+| `--deny-term` | `gate`, `pdf` | repeatable extra deny-list term for that run |
 
 ## Agent
 
@@ -104,7 +111,8 @@ CLI inherits CONFIG via `GomJobbar()`. Artifact paths come from flags (`--output
 - `main_cli(argv=None) -> int`: setuptools script `gomjobbar`
 - `fact-sheet` calls `build_fact_sheet` in `gomjobbar/fact_sheet.py` and scans the sheet with `text_has_banned_term`. It does not call `generate_tailored_application`, so a missing role sentence is not invented.
 - `applications` calls `track_job`, `set_stage`, `list_applications`, `list_due_follow_ups`, and `record_follow_up` in `gomjobbar/applications.py`. `stage submitted` and `followed-up` are local records. They do not submit or send mail.
-- `job intake` calls `parse_job_posting` for `--html` and `load_job_from_url` for `--job-url`. `--track` calls `track_job`. It does not submit.
+- `job intake` calls `parse_job_posting` for `--html` and `load_job_from_url` for `--job-url`. It runs the eligibility gate before `--track`. A hard failure does not record the job. `--track` calls `track_job` and stores `company` when the posting has one. It does not submit.
+- `gate` calls `evaluate_gates` in `gomjobbar/gates.py`. `--job-url` uses `fetch_posting`. HTTP 404 and 410 are a hard `posting_open` failure and do not raise.
 - `skills log|list` calls `record_observed_skill` / `list_observed_skills` in `gomjobbar/skill_match.py`. Evidence is a list on the skill record in the journal JSON.
 - `__main__.py` delegates to `main_cli`
 

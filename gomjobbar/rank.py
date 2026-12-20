@@ -205,7 +205,9 @@ def rank_leads(
             and previous.get("fingerprint") == fingerprint
             and "score" in previous
         ):
-            rows.append(_row_from_stored(previous, job_key_value=key, skipped=True))
+            row = _row_from_stored(previous, job_key_value=key, skipped=True)
+            row["eligibility"] = _eligibility(journal, lead)
+            rows.append(row)
             continue
         scored_lead, fetched_at = _maybe_fetch(
             lead,
@@ -238,8 +240,9 @@ def rank_leads(
             "scored_at": _stamp(clock),
             "fingerprint": fingerprint,
         }
-        rows.append(row)
         new_entries[key] = {field: row[field] for field in row if field != "skipped"}
+        row["eligibility"] = _eligibility(journal, scored_lead)
+        rows.append(row)
 
     rows.sort(key=lambda row: (-float(row["score"]), str(row["title"]), str(row["job_key"])))
     shown = rows if limit is None else rows[:limit]
@@ -349,6 +352,13 @@ def _maybe_fetch(
         if loaded.get(field):
             merged[field] = loaded[field]
     return merged, last_at
+
+
+def _eligibility(journal: dict[str, Any], lead: dict[str, Any]) -> str:
+    """pass, warn, or fail. Stored scores stay free of this label."""
+    from .gates import eligibility_label
+
+    return eligibility_label(journal, lead)
 
 
 def _row_from_stored(entry: dict[str, Any], *, job_key_value: str, skipped: bool) -> dict[str, Any]:

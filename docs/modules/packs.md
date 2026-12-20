@@ -8,7 +8,7 @@
 
 ### What it does
 
-Assembles a **Fill pack** for this job on this platform from data already in Jobbar: filed stickies, journal facts, Capture evidence ids, and the tailor package. ATS / posting schemas grow as **pack modules** (the atlas emerges). Operator reviews slots, then **writes local files**. Writing is not submitting.
+Assembles a **Fill pack** for this job on this platform from data already in Jobbar: filed stickies, journal facts, Capture evidence ids, and the tailor package. ATS / posting schemas grow as **pack modules** (the atlas emerges). Operator reviews slots, then **writes local files**. Writing is not submitting. `packs write` refuses a pack older than `eligibility.pack_fail_days` (default 14) unless you pass `--override` (Decision 0033).
 
 ### How to run
 

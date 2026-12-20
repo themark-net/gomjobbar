@@ -105,6 +105,8 @@ uv run gomjobbar pdf <user> --artifacts ./artifacts/job --job '{"title":"...","d
 uv run gomjobbar review <user> --artifacts ./artifacts/job --job '{"title":"...","description":"..."}'
 uv run gomjobbar rank <user> --source mailbox
 uv run gomjobbar rank <user> --write --limit 25
+uv run gomjobbar gate <user> --job '{"title":"...","company":"...","location":"US, Remote","description":"..."}'
+uv run gomjobbar gate <user> --pdf ./artifacts/job/cv.pdf --json
 uv run gomjobbar tailor <user> --job '{"title":"...","description":"..."}' --output ./artifacts/job --review
 
 pytest -q

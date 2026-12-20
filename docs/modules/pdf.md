@@ -29,6 +29,7 @@ Writes `cv.pdf`, `cover_letter.pdf`, `pdf_verify.json`, and `ats_text_layer.json
 | `REVIEW` with a shortfall | The draft is shorter than the target and layout is already loose | Add real experience. Do not pad |
 | `FAIL` still over the page count | Eight passes could not cut enough without eating protected lines | Shorten prose yourself, or raise `--cv-pages` / `--letter-pages` |
 | Odd characters become `?` | No Unicode TTF was found | Install DejaVu Sans (the usual path is `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`) and re-render |
+| `pdf_deny: FAIL` names a term and a page | That term is on `eligibility.deny_terms` or `--deny-term`, and pypdf found it in `cv.pdf` or `cover_letter.pdf` | Edit the draft and re-render. `--override` exits 0 and still prints the hit. Nothing was submitted |
 
 ## Configuration / variables
 
