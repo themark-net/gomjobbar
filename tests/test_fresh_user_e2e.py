@@ -142,7 +142,8 @@ def test_fresh_user_full_loop(fresh: Fresh) -> None:
     # 2. load into journal
     ok(fresh.run("experience", "load", USER, str(starter)))
     journal = fresh.journal()
-    assert journal["skills"][0]["name"] == "Linux" if isinstance(journal["skills"][0], dict) else True
+    assert isinstance(journal["skills"][0], dict)
+    assert journal["skills"][0]["name"] == "Linux"
     assert journal["experiences"][0]["company"] == "Example Labs"
 
     # 3. eligibility rules merge, they do not replace the journal
@@ -272,3 +273,163 @@ def test_load_invalid_document_writes_nothing(fresh: Fresh) -> None:
     assert proc.returncode == 1
     assert "did not pass validation" in proc.stdout
     assert "No journal found." in fresh.run("journal", USER, "--get").stdout
+
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _readme_walkthrough_commands() -> list[tuple[str, str]]:
+    """Commands from the README "Command line from zero" block, tagged by step."""
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    section = text.split("### Command line from zero", 1)[1]
+    blocks = [part.split("```", 1)[0] for part in section.split("```bash")[1:]]
+    block = next(b for b in blocks if "# 1." in b)
+    commands: list[tuple[str, str]] = []
+    step = ""
+    for line in block.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            head = stripped.lstrip("#").strip()
+            if head[:2] in {f"{n}." for n in range(1, 8)}:
+                step = head[:1]
+            continue
+        if stripped.startswith("uv run gomjobbar "):
+            commands.append((step, stripped[len("uv run gomjobbar ") :]))
+    return commands
+
+
+def test_readme_walkthrough_runs_verbatim(fresh: Fresh) -> None:
+    import shlex
+
+    commands = _readme_walkthrough_commands()
+    steps = {step for step, _ in commands}
+    assert steps == {str(n) for n in range(1, 8)}, commands
+    assert any("job intake" in cmd for _, cmd in commands)
+    for step, cmd in commands:
+        proc = fresh.run(*shlex.split(cmd))
+        assert proc.returncode == 0, f"README step {step} failed: {cmd}\n{proc.stdout}{proc.stderr}"
+    listed = ok(fresh.run("applications", "list", USER))
+    assert URL in listed
+    assert "outcome: rejected" in listed
+
+
+def test_intake_thin_job_error_states_minimum(fresh: Fresh) -> None:
+    ok(fresh.run("experience", "init", USER))
+    ok(fresh.run("experience", "load", USER, f"experience/{USER}.json"))
+    proc = fresh.run(
+        "job",
+        "intake",
+        USER,
+        "--job",
+        json.dumps({"title": "Platform Engineer", "description": "Run Linux hosts."}),
+    )
+    assert proc.returncode == 1
+    assert "at least 40" in proc.stdout
+
+
+def _seed(fresh: Fresh) -> None:
+    ok(fresh.run("experience", "init", USER))
+    ok(fresh.run("experience", "load", USER, f"experience/{USER}.json"))
+
+
+def test_at_file_errors_are_clear(fresh: Fresh) -> None:
+    for arg in ("@missing.json", "@"):
+        for flag in ("--set", "--merge"):
+            proc = fresh.run("journal", USER, flag, arg)
+            assert proc.returncode == 1, proc.stdout + proc.stderr
+            assert "FAIL:" in proc.stdout
+            assert "corrupt database" not in proc.stdout
+            assert "Traceback" not in proc.stderr
+    assert "file not found" in fresh.run("journal", USER, "--set", "@missing.json").stdout
+    (fresh.root / "adir").mkdir()
+    proc = fresh.run("journal", USER, "--merge", "@adir")
+    assert proc.returncode == 1
+    assert "could not read" in proc.stdout
+    assert "corrupt database" not in proc.stdout
+
+
+def test_non_utf8_files_fail_cleanly(fresh: Fresh) -> None:
+    bad = fresh.root / "latin1.json"
+    bad.write_bytes(b'{"schema": "gomjobbar.experience/v1", "name": "caf\xe9"}')
+    for args in (
+        ("experience", "validate", str(bad)),
+        ("experience", "load", USER, str(bad)),
+        ("journal", USER, "--set", f"@{bad}"),
+        ("journal", USER, "--merge", f"@{bad}"),
+    ):
+        proc = fresh.run(*args)
+        assert proc.returncode == 1, (args, proc.stdout, proc.stderr)
+        assert "FAIL" in proc.stdout or "not UTF-8" in proc.stdout, (args, proc.stdout)
+        assert "Traceback" not in proc.stderr, (args, proc.stderr)
+        assert "UnicodeDecodeError" not in proc.stderr, (args, proc.stderr)
+
+
+def test_import_refuses_bom_experience_document(fresh: Fresh) -> None:
+    doc = fresh.root / "bom.json"
+    doc.write_bytes(b"\xef\xbb\xbf" + json.dumps({"schema": "gomjobbar.experience/v1"}).encode())
+    proc = fresh.run("import", "bob", "--file", str(doc))
+    assert proc.returncode == 1
+    assert "experience load bob" in proc.stdout
+
+
+def test_import_still_accepts_resume_json(fresh: Fresh) -> None:
+    export = fresh.root / "linkedin.json"
+    export.write_text(
+        json.dumps(
+            {
+                "name": "Alex Example",
+                "skills": ["Linux", "Ansible"],
+                "experiences": [
+                    {
+                        "title": "Platform Engineer",
+                        "company": "Example Labs",
+                        "start_date": "2021-01",
+                        "description": "Ran the internal Linux platform.",
+                    }
+                ],
+            }
+        )
+    )
+    proc = fresh.run("import", "carol", "--file", str(export))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Imported into journal for carol." in proc.stdout
+    resume = fresh.root / "resume.md"
+    resume.write_text("# Alex Example\n\n## Skills\n\nLinux, Ansible\n\n## Experience\n\nPlatform Engineer, Example Labs\n")
+    proc = fresh.run("import", "dave", "--file", str(resume))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_eligibility_merges_across_calls_and_refuses_negative_cap(fresh: Fresh) -> None:
+    _seed(fresh)
+    ok(fresh.run("experience", "eligibility", USER, "--home-state", "WA"))
+    ok(fresh.run("experience", "eligibility", USER, "--remote-ok", "true"))
+    rules = fresh.journal()["eligibility"]
+    assert rules["home_state"] == "WA"
+    assert rules["remote_ok"] is True
+    ok(fresh.run("experience", "eligibility", USER, "--company-cap", "3"))
+    assert fresh.journal()["eligibility"]["company_cap"] == 3
+    proc = fresh.run("experience", "eligibility", USER, "--company-cap", "-1")
+    assert proc.returncode == 1
+    assert "negative" in proc.stdout
+    assert fresh.journal()["eligibility"]["company_cap"] == 3
+
+
+def test_journal_set_rejects_non_object(fresh: Fresh) -> None:
+    _seed(fresh)
+    before = fresh.journal()
+    for raw in ("[]", '"str"', "3"):
+        proc = fresh.run("journal", USER, "--set", raw)
+        assert proc.returncode == 1, (raw, proc.stdout)
+        assert "JSON object" in proc.stdout
+    assert fresh.journal() == before
+
+
+def test_init_guards_directory_and_path_like_user(fresh: Fresh) -> None:
+    (fresh.root / "experience" / "diruser.json").mkdir(parents=True)
+    proc = fresh.run("experience", "init", "diruser", "--force")
+    assert proc.returncode == 1
+    assert "directory" in proc.stdout
+    proc = fresh.run("experience", "init", "../escape")
+    assert proc.returncode == 1
+    assert "file name" in proc.stdout
+    assert not (fresh.root.parent / "escape.json").exists()

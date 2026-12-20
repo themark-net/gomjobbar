@@ -11,10 +11,6 @@ from typing import Any
 
 from .experience_schema import SCHEMA_ID, validate_experience_document, validate_experience_file
 
-# Journal keys that live beside the experience document and must survive a load.
-JOURNAL_ONLY_KEYS = ("applications", "eligibility", "job_leads", "asks", "fill_packs")
-
-
 def starter_document(user: str, name: str = "") -> dict[str, Any]:
     """A minimal, valid gomjobbar.experience/v1 document to fill in."""
     return {
@@ -65,7 +61,7 @@ def load_document(path: str | Path) -> dict[str, Any]:
     result = validate_experience_file(path)
     if not result.get("ok"):
         return result
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     return {"ok": True, "data": data, "warnings": result.get("warnings") or []}
 
 
@@ -80,7 +76,7 @@ def merged_journal(existing: dict[str, Any] | None, document: dict[str, Any]) ->
 
 def looks_like_experience_document(path: str | Path) -> bool:
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError, UnicodeDecodeError):
         return False
     return isinstance(data, dict) and data.get("schema") == SCHEMA_ID

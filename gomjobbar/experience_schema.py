@@ -166,7 +166,17 @@ def validate_experience_file(path: str | Path) -> dict[str, Any]:
     if not file_path.is_file():
         return {"ok": False, "errors": [f"file not found: {file_path}"], "scan": None, "recovery": recovery}
     try:
-        data = json.loads(file_path.read_text(encoding="utf-8"))
+        data = json.loads(file_path.read_text(encoding="utf-8-sig"))
+    except UnicodeDecodeError:
+        return {
+            "ok": False,
+            "errors": [f"not UTF-8 text: {file_path}"],
+            "scan": None,
+            "recovery": (
+                f"Recovery: save {file_path} as UTF-8 JSON, then run `gomjobbar experience validate` again. "
+                "Nothing was submitted."
+            ),
+        }
     except json.JSONDecodeError as exc:
         return {"ok": False, "errors": [f"invalid JSON: {exc}"], "scan": None, "recovery": recovery}
 

@@ -467,7 +467,32 @@ def _journal_json_arg(raw: str) -> Any:
     """Parse inline JSON, or read it from a file when the value starts with @."""
     text = raw
     if raw.startswith("@"):
-        text = Path(raw[1:]).read_text(encoding="utf-8")
+        name = raw[1:]
+        if not name.strip():
+            raise ValueError(
+                "FAIL: @ needs a file path, for example @experience/alex.json.\n"
+                "Recovery: pass @FILE or inline JSON. Nothing was written and nothing was submitted."
+            )
+        try:
+            text = Path(name).read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            raise ValueError(
+                f"FAIL: file not found: {name}\\n"
+                "Recovery: check the @FILE path, then run the command again. "
+                "Nothing was written and nothing was submitted."
+            ) from None
+        except UnicodeDecodeError:
+            raise ValueError(
+                f"FAIL: {name} is not UTF-8 text.\n"
+                "Recovery: save the file as UTF-8 JSON, then run the command again. "
+                "Nothing was written and nothing was submitted."
+            ) from None
+        except OSError as exc:
+            raise ValueError(
+                f"FAIL: could not read {name} ({exc.strerror or exc}).\n"
+                "Recovery: pass a readable JSON file, then run the command again. "
+                "Nothing was written and nothing was submitted."
+            ) from None
     return json.loads(text)
 
 
@@ -580,6 +605,13 @@ def _experience_validate(path: str) -> int:
 def main_cli(argv: list[str] | None = None) -> int:
     try:
         return _dispatch_cli(argv)
+    except UnicodeDecodeError:
+        print("FAIL: that file is not UTF-8 text.")
+        print(
+            "Recovery: save the file as UTF-8, then run the command again. "
+            "Nothing was written and nothing was submitted."
+        )
+        return 1
     except json.JSONDecodeError as exc:
         print(f"FAIL: the JSON you passed could not be read ({exc}).")
         print(
@@ -2315,7 +2347,17 @@ def _cmd_job_intake(jb: GomJobbar, args: argparse.Namespace) -> int:
         print(_INTAKE_RECOVERY)
         return 1
     if job_payload_is_thin(job):
-        print("FAIL: that page has no usable job title and description.")
+        if getattr(args, "job", None) and not getattr(args, "html", None) and not getattr(args, "job_url", None):
+            desc_len = len(str(job.get("description") or "").strip())
+            print(
+                "FAIL: the --job JSON has no usable job title and description "
+                f"(description is {desc_len} characters; at least 40 are required)."
+            )
+        else:
+            print(
+                "FAIL: that page has no usable job title and description "
+                "(the description must be at least 40 characters)."
+            )
         print(_INTAKE_RECOVERY)
         return 1
 

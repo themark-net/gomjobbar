@@ -62,7 +62,7 @@ uv run gomjobbar experience eligibility alex --home-state WA --home-country US -
 
 # 4. Check a posting, then track it.
 uv run gomjobbar gate alex --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote"}'
-uv run gomjobbar job intake alex --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote","url":"https://jobs.example.org/1","description":"Run Linux hosts."}' --track
+uv run gomjobbar job intake alex --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote","url":"https://jobs.example.org/1","description":"Run Linux hosts, automate with Ansible, and support a small storage cluster."}' --track
 
 # 5. Draft the package. You review it and submit it yourself.
 uv run gomjobbar tailor alex --job '{"title":"Platform Engineer","company":"Example Org","description":"Run Linux hosts."}' --output ./artifacts/example-org

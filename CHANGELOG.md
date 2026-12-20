@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] (fresh-user onboarding)
 
+### Fixed
+
+- README "Command line from zero" step 4 used a job description under the 40-character minimum, so `job intake --track` failed and steps 6 and 7 then failed. The example description is longer now, and a test runs README steps 1 to 7 verbatim.
+- `job intake` says when a `--job` description is under 40 characters.
+- A missing or unreadable `@FILE` (or a bare `@`) for `journal --set` or `--merge` names the file instead of suggesting the database is corrupt.
+- A non-UTF-8 file passed to `experience validate`, `experience load`, or `@FILE` prints a FAIL line instead of a traceback.
+- `import` also refuses experience documents saved with a UTF-8 BOM.
+- `experience/` is in `.gitignore`, so starter experience documents are not committed by accident.
+
 ### Added
 
 - `gomjobbar experience init USER` writes a blank, valid starter `experience/USER.json`. It refuses to overwrite an existing file unless `--force` is passed.

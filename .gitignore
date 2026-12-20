@@ -55,3 +55,6 @@ artifacts/
 .project-map/
 # Personal resume PDFs stay out of the public tool repo
 cvs/
+
+# Personal experience documents written by `gomjobbar experience init`
+experience/
