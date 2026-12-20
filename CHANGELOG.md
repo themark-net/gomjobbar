@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (CLI ergonomics and null guards)
+
+### Added
+
+- `--db PATH` selects the journal database for one run of `experience load`, `experience eligibility`, every `applications` subcommand, and `gate`. It can go before the command, after `experience` or `applications`, or after the subcommand. It overrides `JOURNAL_DB_PATH`, which stays the default when `--db` is not passed.
+- `applications stage` and `applications outcome` accept `--id ID` (the row id printed by `applications list`) instead of `--url URL`, so rows without a URL can be updated. Passing both, neither, an empty `--id`, or an unknown id exits non-zero with a recovery line and writes nothing.
+- `applications list` prints each row's `id`.
+
+### Fixed
+
+- `applications list` no longer prints `follow_up_due` on rows closed by a `rejected` or `withdrawn` outcome. The stored due date is unchanged.
+- `experience load` treats an explicit `"raw_catches": null` or `"raw_linkedin": null` like an empty value, so stored captures and LinkedIn text are kept and `raw_catches_count` stays in sync.
+- When the document's `user_key` differs from USER, `experience load USER PATH` prints the warning before writing and stores USER as the journal's `user_key`.
+
+### Tests
+
+- A test checks that `.gitignore` ignores `experience/` at the repository root but not `sub/experience/`.
+
 ## [Unreleased] (packaging and polish)
 
 ### Fixed
@@ -12,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - README and `docs/modules/cli.md` install steps no longer use `uv pip install -e .` or `uv run --with-editable .`.
 - The missing-`@FILE` error for `journal --set` and `--merge` prints `Recovery:` on its own line instead of a literal `\n`.
 - `.gitignore` ignores only the top-level `/experience/` directory.
-- `experience load` no longer wipes stored `raw_catches` or `raw_linkedin` when the loaded document has an empty `raw_catches` (`[]`) or an empty `raw_linkedin` (`""`). The stored values are kept, and `raw_catches_count` is kept in sync with the stored catches.
+- `experience load` no longer wipes stored `raw_catches` or `raw_linkedin` when the loaded document leaves them out or has an empty `raw_catches` (`[]`) or an empty `raw_linkedin` (`{}`). The stored values are kept, and `raw_catches_count` is kept in sync with the stored catches.
 
 ### Changed
 

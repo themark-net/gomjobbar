@@ -14,6 +14,7 @@ Commands: journal, skills, role, applications, score, synthesize, tailor, fact-s
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import re
 import sqlite3
@@ -78,6 +79,9 @@ def _print_application_rows(rows: list[dict]) -> None:
     from .applications import format_operator_stamp
 
     for row in rows:
+        row_id = str(row.get("id") or "").strip()
+        if row_id:
+            print(f"id: {row_id}")
         print(f"title: {row.get('title') or ''}")
         print(f"stage: {row.get('stage') or ''}")
         print(f"url: {row.get('url') or ''}")
@@ -188,6 +192,27 @@ def _missing_journal(user: str) -> int:
     return 1
 
 
+def _application_selector(args: argparse.Namespace, command: str) -> tuple[str, str] | None:
+    """Return (url, app_id) when exactly one of --url or --id is given, else print and return None."""
+    url = str(getattr(args, "url", "") or "").strip()
+    app_id = str(getattr(args, "app_id", "") or "").strip()
+    user = args.user
+    hint = f"the id from `gomjobbar applications list {user}`"
+    if url and app_id:
+        print(f"FAIL: {command} takes --url or --id, not both.")
+        print(f"Recovery: pass one of --url URL or --id ID ({hint}). Nothing was written.")
+        return None
+    if getattr(args, "app_id", None) is not None and not app_id:
+        print("FAIL: --id is empty.")
+        print(f"Recovery: pass {hint}. Nothing was written.")
+        return None
+    if not url and not app_id:
+        print(f"FAIL: {command} needs --url or --id.")
+        print(f"Recovery: pass --url URL or --id ID ({hint}). Nothing was written.")
+        return None
+    return url, app_id
+
+
 def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
     """Application list and 5-day follow-up. Records locally. Does not submit or send mail."""
     from .applications import (
@@ -230,8 +255,11 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
         return 0
     if op == "stage":
         stage = str(args.stage or "").strip()
-        url = str(args.url or "").strip()
-        if not http_job_url(url):
+        selector = _application_selector(args, "stage")
+        if selector is None:
+            return 1
+        url, app_id = selector
+        if not app_id and not http_job_url(url):
             print("FAIL: stage needs a job page URL.")
             print("Recovery: pass --url starting with http:// or https://. Nothing was submitted.")
             return 1
@@ -249,14 +277,20 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
                 + "Nothing was submitted."
             )
             return 1
-        result = set_stage(jb.db, user, url, stage)
+        result = set_stage(jb.db, user, url, stage, app_id=app_id)
         if not result.get("ok"):
             print(f"FAIL: {result.get('error') or 'Could not change the stage.'}")
-            print(
-                "Recovery: track it first with "
-                f"`gomjobbar applications track {user} --url {url}`, then set the stage. "
-                "Nothing was submitted."
-            )
+            if app_id:
+                print(
+                    f"Recovery: run `gomjobbar applications list {user}` and use an id it prints. "
+                    "Nothing was submitted."
+                )
+            else:
+                print(
+                    "Recovery: track it first with "
+                    f"`gomjobbar applications track {user} --url {url}`, then set the stage. "
+                    "Nothing was submitted."
+                )
             return 1
         _print_application_rows([result["application"]])
         if stage == "submitted":
@@ -300,7 +334,11 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
     if op == "outcome":
         from .applications import OUTCOMES, record_outcome
 
-        result = record_outcome(jb.db, user, args.url, args.status)
+        selector = _application_selector(args, "outcome")
+        if selector is None:
+            return 1
+        url, app_id = selector
+        result = record_outcome(jb.db, user, url, args.status, app_id=app_id)
         if not result.get("ok"):
             print(f"FAIL: {result.get('error')}")
             if result.get("reason") == "status":
@@ -308,10 +346,15 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
                 print(f"Recovery: use one of {allowed}. Nothing was written.")
             elif result.get("reason") == "url":
                 print("Recovery: pass --url starting with http:// or https://. Nothing was written.")
+            elif result.get("reason") == "id":
+                print(
+                    f"Recovery: run `gomjobbar applications list {user}` and use an id it prints. "
+                    "Nothing was written."
+                )
             else:
                 print(
                     "Recovery: track it first with "
-                    f"`gomjobbar applications track {user} --url {args.url}`, then record the outcome. "
+                    f"`gomjobbar applications track {user} --url {url}`, then record the outcome. "
                     "Nothing was written."
                 )
             return 1
@@ -529,14 +572,17 @@ def _cmd_experience_setup(args: argparse.Namespace, jb: GomJobbar) -> int:
             )
             return 1
         existing = jb.get_journal(args.user)
-        jb.update_journal(args.user, merged_journal(existing, result["data"]))
-        kept = sorted(k for k in (existing or {}) if k not in result["data"])
+        merged = merged_journal(existing, result["data"])
         doc_user = result["data"].get("user_key")
         if isinstance(doc_user, str) and doc_user and doc_user != args.user:
+            # Warn before writing, and keep the target user as the stored user_key.
             print(
                 f"Warning: {args.path} has user_key {doc_user!r}, which differs from {args.user!r}. "
-                f"It was loaded into the journal for {args.user}."
+                f"It was loaded into the journal for {args.user}, and user_key is stored as {args.user!r}."
             )
+            merged["user_key"] = args.user
+        jb.update_journal(args.user, merged)
+        kept = sorted(k for k in (existing or {}) if k not in result["data"])
         print(f"Loaded {args.path} into the journal for {args.user}.")
         if kept:
             print(f"Kept journal keys: {', '.join(kept)}.")
@@ -640,7 +686,24 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         prog="gomjobbar",
         description="Gom-Jobbar — HITL job-application intelligence (never auto-submit)",
     )
+    parser.add_argument(
+        "--db",
+        metavar="PATH",
+        default=None,
+        help=(
+            "Journal database file for this run. May also go after the subcommand. "
+            "Overrides JOURNAL_DB_PATH. Default: JOURNAL_DB_PATH, or the data folder."
+        ),
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def add_db_flag(target: argparse.ArgumentParser) -> None:
+        target.add_argument(
+            "--db",
+            metavar="PATH",
+            default=argparse.SUPPRESS,
+            help="Journal database file for this run. Overrides JOURNAL_DB_PATH.",
+        )
 
     p_j = sub.add_parser("journal", help="Inspect or update the experience journal")
     p_j.add_argument("user", help="user key (e.g. email or id)")
@@ -679,6 +742,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
             "Local only. Does not submit."
         ),
     )
+    add_db_flag(p_ex)
     ex_sub = p_ex.add_subparsers(dest="experience_cmd", required=True)
     p_val = ex_sub.add_parser("validate", help="Validate a JSON file. Local read only. Does not submit.")
     p_val.add_argument("path", help="Path to an experience JSON document")
@@ -699,6 +763,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     )
     p_load.add_argument("user", help="user key, same as journal")
     p_load.add_argument("path", help="Path to an experience JSON document")
+    add_db_flag(p_load)
     p_elig = ex_sub.add_parser(
         "eligibility",
         help="Show or change the journal eligibility rules the gate uses. Merges; never replaces the journal.",
@@ -712,6 +777,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     p_elig.add_argument("--deny-terms", help="Comma-separated deny-list terms for rendered PDFs")
     p_elig.add_argument("--company-cap", type=int, help="Max active applications per company in the window (0 turns it off)")
     p_elig.add_argument("--clear", action="store_true", help="Remove all eligibility rules before applying the flags")
+    add_db_flag(p_elig)
 
     p_role = sub.add_parser(
         "role",
@@ -731,19 +797,24 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         "applications",
         help="List tracked applications and a 5-day follow-up. Local record only. Does not submit.",
     )
+    add_db_flag(p_app)
     app_sub = p_app.add_subparsers(dest="applications_cmd", required=True)
     p_app_list = app_sub.add_parser("list", help="Print active applications (not dismissed)")
     p_app_list.add_argument("user", help="user key, same as journal")
+    add_db_flag(p_app_list)
     p_app_track = app_sub.add_parser("track", help="Track a job URL on the journal. Does not submit.")
     p_app_track.add_argument("user", help="user key, same as journal")
     p_app_track.add_argument("--url", required=True, help="Job page URL (http or https)")
     p_app_track.add_argument("--title", default="", help="Title to store when the row is new or untitled")
+    add_db_flag(p_app_track)
     p_app_stage = app_sub.add_parser(
         "stage",
         help="Set a local stage. submitted records that you already applied. It does not submit.",
     )
     p_app_stage.add_argument("user", help="user key, same as journal")
-    p_app_stage.add_argument("--url", required=True, help="Job page URL already on the list")
+    p_app_stage.add_argument("--url", help="Job page URL already on the list. Use --url or --id.")
+    p_app_stage.add_argument("--id", dest="app_id", metavar="ID", help="Row id from `applications list`. Use --url or --id.")
+    add_db_flag(p_app_stage)
     p_app_stage.add_argument(
         "--stage",
         required=True,
@@ -759,6 +830,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="List due follow-ups. This is the default.",
     )
+    add_db_flag(p_app_due)
     p_app_did = app_sub.add_parser(
         "followed-up",
         help="Record that you followed up. Does not change the stage and does not send mail.",
@@ -772,9 +844,12 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         ),
     )
     p_app_out.add_argument("user", help="user key, same as journal")
-    p_app_out.add_argument("--url", required=True, help="Job page URL already on the list")
+    p_app_out.add_argument("--url", help="Job page URL already on the list. Use --url or --id.")
+    p_app_out.add_argument("--id", dest="app_id", metavar="ID", help="Row id from `applications list`. Use --url or --id.")
+    add_db_flag(p_app_out)
     p_app_out.add_argument("--status", required=True, help="pending, interview, offer, no_response, rejected, or withdrawn")
     p_app_did.add_argument("--url", required=True, help="Job page URL on the list")
+    add_db_flag(p_app_did)
 
     p_s = sub.add_parser("score", help="Run Gom-Jabbar fit assessment on a job for a user")
     p_s.add_argument("user", help="user key with existing journal")
@@ -1183,9 +1258,23 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     p_gate.add_argument("--pack-id", help="Journal fill pack to age-check")
     p_gate.add_argument("--deny-term", action="append", default=[], help="Extra deny-list term for this run. Repeatable.")
     p_gate.add_argument("--json", action="store_true", help="Print the gate report as JSON")
+    add_db_flag(p_gate)
     _add_gate_flags(p_gate)
 
     args = parser.parse_args(argv)
+    db_override = getattr(args, "db", None)
+    if db_override is not None:
+        chosen = str(db_override).strip()
+        if not chosen:
+            print("FAIL: --db needs a database file path.")
+            print("Recovery: pass --db PATH, for example --db ./journal.db. Nothing was written.")
+            return 1
+        # The journal path is read from CONFIG when the database opens, so set both.
+        from . import config
+
+        resolved = chosen if chosen == ":memory:" else str(Path(chosen).expanduser())
+        os.environ["JOURNAL_DB_PATH"] = resolved
+        config.CONFIG["db_path"] = resolved
     jb = GomJobbar()
 
     if args.cmd == "journal":

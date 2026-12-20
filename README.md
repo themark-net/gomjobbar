@@ -73,6 +73,8 @@ uv run gomjobbar applications outcome alex --url https://jobs.example.org/1 --st
 uv run gomjobbar applications list alex
 ```
 
+`applications stage` and `applications outcome` can select a row with `--id ID` (the id printed by `applications list`) instead of `--url URL`. `--db PATH` on `experience load`, `experience eligibility`, `applications`, or `gate` picks the journal database for that run and overrides `JOURNAL_DB_PATH`.
+
 `experience load` and `journal --merge` keep applications and eligibility already on the journal. `journal --set` replaces the whole journal. Both `journal --set` and `journal --merge` accept `@FILE` to read JSON from a file.
 
 A filled example document is in [skills/experience-capture/fixtures/example.json](skills/experience-capture/fixtures/example.json).

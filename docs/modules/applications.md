@@ -16,7 +16,7 @@ Marking a row `submitted` records that you already applied. It stores `submitted
 
 A follow-up is due when the stage is `submitted`, `submitted_at` is set, `followed_up_at` is empty, and today's local date is on or after `follow_up_due`. Dismissed rows, rows that are not submitted, and rows already followed up are not due.
 
-A rejected or withdrawn application is never due. A row is closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` and carries an `outcome` whose `status` is `rejected` or `withdrawn` (case and surrounding spaces are ignored; a plain string `outcome` is read the same way). Other outcomes, such as `no_response`, leave the row due. A closed row with an unreadable `submitted_at` does not block the follow-up list. Closed rows still appear in `applications list`.
+A rejected or withdrawn application is never due. A row is closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` and carries an `outcome` whose `status` is `rejected` or `withdrawn` (case and surrounding spaces are ignored; a plain string `outcome` is read the same way). Other outcomes, such as `no_response`, leave the row due. A closed row with an unreadable `submitted_at` does not block the follow-up list. Closed rows still appear in `applications list`, but without `follow_up_due`. `stage` and `outcome` select a row by `--url` or by `--id`.
 
 Nothing is submitted. No reminder is emailed. Career-ops is not the store for this list.
 
@@ -31,7 +31,7 @@ gomjobbar applications follow-up USER --due
 gomjobbar applications followed-up USER --url https://jobs.example.test/1
 ```
 
-`list` prints active rows (not dismissed): title, stage, and url, plus any of submitted_at, follow_up_due, and followed_up_at that are set. Empty stamps are omitted. Those three stamps print in local time with a short zone label such as PST or the local `%Z` name. A date-only due date keeps the stored calendar day and adds the zone label. Stored values stay UTC. `follow-up` prints the same fields for due rows. `--due` is the default filter. An empty follow-up list exits 0. A non-empty `submitted_at` that is not a date exits 1 on `list` and `follow-up`.
+`list` prints active rows (not dismissed): id, title, stage, and url, plus any of submitted_at, follow_up_due, and followed_up_at that are set. Empty stamps are omitted. Those three stamps print in local time with a short zone label such as PST or the local `%Z` name. A date-only due date keeps the stored calendar day and adds the zone label. Stored values stay UTC. `follow-up` prints the same fields for due rows. `--due` is the default filter. An empty follow-up list exits 0. A non-empty `submitted_at` that is not a date exits 1 on `list` and `follow-up`.
 
 The journal comes from `GOMJOBBAR_DATA_DIR` or `JOURNAL_DB_PATH`, same as every other command. When `GOMJOBBAR_DATA_DIR` points at a gomjobbar-ops `data/` directory, these rows are in that journal.
 

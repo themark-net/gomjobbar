@@ -90,6 +90,10 @@ def hidden_job_urls(journal: dict[str, Any] | None) -> set[str]:
 
 def list_applications(journal: dict[str, Any] | None) -> list[dict[str, Any]]:
     rows = [_public(app) for app in _apps(journal or {}) if app.get("stage") in _ACTIVE]
+    for row in rows:
+        if is_closed(row):
+            # A rejected or withdrawn row is never due, so it shows no due date.
+            row["follow_up_due"] = ""
     rows.sort(key=lambda row: str(row.get("updated_at") or ""), reverse=True)
     return rows
 
@@ -175,17 +179,26 @@ def dismiss_job(db: ExperienceJournalDB, user_key: str, url: str) -> dict[str, A
     return {"ok": True, "application": _public(app)}
 
 
-def set_stage(db: ExperienceJournalDB, user_key: str, url: str, stage: str) -> dict[str, Any]:
+def set_stage(
+    db: ExperienceJournalDB, user_key: str, url: str, stage: str, *, app_id: str = ""
+) -> dict[str, Any]:
+    """Set a row's stage. Selects the row by app_id when given, else by url."""
     if stage not in STAGES:
         return {"ok": False, "error": "Unknown stage."}
     clean = (url or "").strip()
-    if not http_job_url(clean):
+    wanted_id = (app_id or "").strip()
+    if not wanted_id and not http_job_url(clean):
         return {"ok": False, "error": "Stage needs an http:// or https:// job page URL."}
     journal = db.get(user_key) or {}
     apps = _apps(journal)
-    app = _find_in(apps, clean)
-    if app is None:
-        return {"ok": False, "error": "Save the job before changing its stage."}
+    if wanted_id:
+        app = _find_id(apps, wanted_id)
+        if app is None:
+            return {"ok": False, "error": f"No application has id {wanted_id}.", "reason": "id"}
+    else:
+        app = _find_in(apps, clean)
+        if app is None:
+            return {"ok": False, "error": "Save the job before changing its stage."}
     app["stage"] = stage
     app["updated_at"] = utc_now().isoformat()
     if stage == "submitted":
@@ -207,19 +220,21 @@ OUTCOMES = (
 
 
 def record_outcome(
-    db: ExperienceJournalDB, user_key: str, url: str, status: str
+    db: ExperienceJournalDB, user_key: str, url: str, status: str, *, app_id: str = ""
 ) -> dict[str, Any]:
     """Store a local outcome on a tracked row. Never submits and never sends mail.
 
     The stage is left as it is, so company caps and lists keep counting the row
     the same way. A ``rejected`` or ``withdrawn`` outcome closes a submitted row
-    for follow-up (see ``is_closed``).
+    for follow-up (see ``is_closed``). Selects the row by ``app_id`` when given,
+    else by ``url``.
     """
     clean_status = (status or "").strip().lower()
     if clean_status not in OUTCOMES:
         return {"ok": False, "error": f"Unknown outcome {status}.", "reason": "status"}
     clean = (url or "").strip()
-    if not http_job_url(clean):
+    wanted_id = (app_id or "").strip()
+    if not wanted_id and not http_job_url(clean):
         return {
             "ok": False,
             "error": "Outcome needs an http:// or https:// job page URL.",
@@ -227,9 +242,14 @@ def record_outcome(
         }
     journal = db.get(user_key) or {}
     apps = _apps(journal)
-    app = _find_in(apps, clean)
-    if app is None:
-        return {"ok": False, "error": "Save the job before recording its outcome.", "reason": "missing"}
+    if wanted_id:
+        app = _find_id(apps, wanted_id)
+        if app is None:
+            return {"ok": False, "error": f"No application has id {wanted_id}.", "reason": "id"}
+    else:
+        app = _find_in(apps, clean)
+        if app is None:
+            return {"ok": False, "error": "Save the job before recording its outcome.", "reason": "missing"}
     now = utc_now().isoformat()
     app["outcome"] = {"status": clean_status, "date": now[:10]}
     app["updated_at"] = now
@@ -397,6 +417,16 @@ def is_follow_up_due(app: dict[str, Any]) -> bool:
 
 def _apps(journal: dict[str, Any]) -> list[dict[str, Any]]:
     return [row for row in (journal.get(APPLICATIONS_KEY) or []) if isinstance(row, dict)]
+
+
+def _find_id(apps: list[dict[str, Any]], app_id: str) -> dict[str, Any] | None:
+    wanted = (app_id or "").strip()
+    if not wanted:
+        return None
+    for app in apps:
+        if str(app.get("id") or "").strip() == wanted:
+            return app
+    return None
 
 
 def _find(journal: dict[str, Any], url: str, *, allow_host: bool = False) -> dict[str, Any] | None:

@@ -72,8 +72,14 @@ def merged_journal(existing: dict[str, Any] | None, document: dict[str, Any]) ->
     for key, value in prior.items():
         if key not in merged:
             merged[key] = value
-    # An empty raw_catches ([]) or raw_linkedin ("") in the document means
+    # An empty or null raw_catches ([]) or raw_linkedin ("") in the document means
     # "nothing here", not "delete what the journal stored". Keep stored captures.
+    if "raw_catches" in merged and merged["raw_catches"] is None:
+        # Treat an explicit null like an empty list.
+        merged["raw_catches"] = []
+    if "raw_linkedin" in merged and merged["raw_linkedin"] is None:
+        # Treat an explicit null like an empty object.
+        merged["raw_linkedin"] = {}
     if merged.get("raw_catches") == [] and prior.get("raw_catches"):
         merged["raw_catches"] = prior["raw_catches"]
     # raw_linkedin is a string in older journals and a dict in newer ones.
