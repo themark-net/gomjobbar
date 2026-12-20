@@ -30,6 +30,17 @@ DEFAULT_POSTING_FAIL_DAYS = 45
 DEFAULT_PACK_WARN_DAYS = 7
 DEFAULT_PACK_FAIL_DAYS = 14
 
+# Documented defaults for the numeric eligibility fields. A malformed value
+# falls back here. It must not become 0, which would turn the company cap off.
+_INT_DEFAULTS: dict[str, int] = {
+    "company_cap": DEFAULT_COMPANY_CAP,
+    "company_window_days": DEFAULT_COMPANY_WINDOW_DAYS,
+    "posting_warn_days": DEFAULT_POSTING_WARN_DAYS,
+    "posting_fail_days": DEFAULT_POSTING_FAIL_DAYS,
+    "pack_warn_days": DEFAULT_PACK_WARN_DAYS,
+    "pack_fail_days": DEFAULT_PACK_FAIL_DAYS,
+}
+
 _US_NAMES: dict[str, str] = {
     "AL": "alabama",
     "AK": "alaska",
@@ -285,15 +296,16 @@ def load_eligibility(journal: dict[str, Any] | None) -> tuple[dict[str, Any], se
     cfg["deny_terms"] = _term_list(cfg.get("deny_terms"))
     cfg["title_guards"] = cfg.get("title_guards") if isinstance(cfg.get("title_guards"), list) else []
     cfg["allowed_states"] = _string_list(cfg.get("allowed_states"))
-    for key in (
-        "company_cap",
-        "company_window_days",
-        "posting_warn_days",
-        "posting_fail_days",
-        "pack_warn_days",
-        "pack_fail_days",
-    ):
-        cfg[key] = _as_int(cfg.get(key), int(cfg[key]) if isinstance(cfg.get(key), int) else 0)
+    notes: list[str] = []
+    for key, default in _INT_DEFAULTS.items():
+        raw_value = cfg.get(key)
+        parsed = _parse_setting_int(raw_value)
+        if parsed is None:
+            notes.append(f"{key}={raw_value!r} is not an integer; using default {default}")
+            cfg[key] = default
+        else:
+            cfg[key] = parsed
+    cfg["setting_notes"] = notes
     return cfg, explicit
 
 
@@ -328,7 +340,11 @@ def evaluate_gates(
         checks.append(_check_pack_age(pack, cfg, clock))
     if pdf_paths:
         checks.append(_check_pdf_deny(pdf_paths, cfg.get("deny_terms") or []))
-    return _report(checks)
+    report = _report(checks)
+    notes = cfg.get("setting_notes")
+    if isinstance(notes, list) and notes:
+        report["setting_notes"] = [str(item) for item in notes]
+    return report
 
 
 def eligibility_label(
@@ -354,6 +370,12 @@ def format_gate_text(report: dict[str, Any], *, include_pass: bool = False) -> s
         if status == "pass" and not include_pass:
             continue
         lines.append(f"{check.get('id')}: {status.upper()}  {check.get('detail') or ''}".rstrip())
+    notes = report.get("setting_notes")
+    if isinstance(notes, list):
+        for note in notes:
+            text = str(note).strip()
+            if text:
+                lines.append(f"note: {text}")
     overall = str(report.get("status") or "PASS")
     if include_pass or overall != "PASS":
         lines.append(f"gate: {overall}")
@@ -801,9 +823,11 @@ def _check_title(job: dict[str, Any], cfg: dict[str, Any], *, referred: bool) ->
         return _check("title_track", "skip", "no title guard configured")
     title = str(job.get("title") or "")
     body = _posting_text(job, "")
+    rank = {"fail": 3, "warn": 2, "pass": 1}
     worst = "pass"
     detail = "Title does not match a guarded track."
     matched_rule = False
+    recorded = False
     for rule in rules:
         pattern = str(rule.get("pattern") or "").strip()
         if not pattern or not _phrase_found(pattern, title):
@@ -812,15 +836,20 @@ def _check_title(job: dict[str, Any], cfg: dict[str, Any], *, referred: bool) ->
         required = _string_list(rule.get("require_any") or rule.get("require_any_skills"))
         hits = [skill for skill in required if _phrase_found(skill, body)]
         if hits:
-            detail = f"Title matches {pattern!r} and the posting names {', '.join(hits)}."
-            continue
-        severity = str(rule.get("severity") or "block").strip().lower()
-        status = "warn" if severity == "warn" else "fail"
-        if required:
-            detail = f"Title matches {pattern!r} and none of {', '.join(required)} appear in the posting."
+            status = "pass"
+            rule_detail = f"Title matches {pattern!r} and the posting names {', '.join(hits)}."
         else:
-            detail = f"Title matches excluded track {pattern!r}."
-        worst = status
+            severity = str(rule.get("severity") or "block").strip().lower()
+            status = "warn" if severity == "warn" else "fail"
+            if required:
+                rule_detail = f"Title matches {pattern!r} and none of {', '.join(required)} appear in the posting."
+            else:
+                rule_detail = f"Title matches excluded track {pattern!r}."
+        # Keep the detail of the worst status. A later pass must not replace a warn or fail.
+        if (not recorded) or rank[status] > rank[worst]:
+            worst = status
+            detail = rule_detail
+            recorded = True
         if status == "fail":
             break
     if not matched_rule:
@@ -887,17 +916,16 @@ def _check_company_cap(
 
 
 def _check_pdf_deny(paths: Sequence[Path | str], terms: list[str]) -> dict[str, Any]:
-    existing = [path for path in paths if Path(path).is_file()]
     if not _term_list(terms):
         return _check("pdf_deny", "skip", "no deny-list configured")
-    if not existing:
+    if not paths:
         return _check(
             "pdf_deny",
             "fail",
             "Deny-list is configured and no PDF was found to read.",
             recovery="Recovery: render the PDF with gomjobbar pdf, then rerun the gate.",
         )
-    return check_pdf_deny_list(existing, terms)
+    return check_pdf_deny_list(paths, terms)
 
 
 def _age_check(
@@ -1173,11 +1201,19 @@ def _string_list(value: Any) -> list[str]:
     return []
 
 
-def _as_int(value: Any, default: int) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
+def _parse_setting_int(value: Any) -> int | None:
+    """An integer setting, or None when the value is not one.
+
+    Booleans are not numbers. Numeric strings such as ``"3"`` and ``"0"`` are.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    if isinstance(value, int):
+        return value
+    text = value.strip()
+    if re.fullmatch(r"[+-]?\d+", text):
+        return int(text)
+    return None
 
 
 def _phrase_found(phrase: str, text: str) -> bool:

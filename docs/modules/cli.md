@@ -55,7 +55,7 @@ python -m gomjobbar ...
 | `pdf` | render `tailored_resume.md` + `cover_letter.md` to PDF, verify page counts, cut lowest-relevance bullets if too long (Decision 0025). Uses `*.revised.md` only when `review.json` records that file as applied and verified. Does not submit |
 | `review` | fresh-context review of the drafts in `--artifacts`. Local Ollama when that model is installed, otherwise the heuristic (`--heuristic` forces offline). Does not fetch a company site. Does not submit |
 | `rank` | score `job_leads` best-first. Default backend is local Ollama, else heuristic. `--cloud` opts into Grok. `--fetch` loads a LinkedIn guest posting or a freehire API URL. Other hosts are skipped. `--write` stores `job_rank`. A row marked `ineligible` or `gate-warn` failed or warned on the eligibility gate (Decision 0033). Does not tailor or submit |
-| `gate` | Deterministic location, deadline, freshness, rendered-PDF deny-list, title/track, and company-cap checks (Decision 0033). `--job`, `--html`, or `--job-url`, plus `--pdf`, `--artifacts`, or `--pack-id`. `--json` prints the report. Exit 1 on FAIL. `--override` records the failure and exits 0. `--referred` skips only the title guard and the company cap. Does not submit |
+| `gate` | Deterministic location, deadline, freshness, rendered-PDF deny-list, title/track, and company-cap checks (Decision 0033). `--job`, `--html`, or `--job-url`, plus `--pdf`, `--artifacts`, or `--pack-id`. `--artifacts` without `--pack-id` ages `<dir>/fill_pack.json` only. A missing directory or a bad `fill_pack.json` exits 1. A missing PDF fails even when another PDF exists. `--json` prints the report. Exit 1 on FAIL. `--override` records the failure and exits 0. `--referred` skips only the title guard and the company cap. Does not submit |
 
 ### Failure modes
 
@@ -76,7 +76,7 @@ python -m gomjobbar ...
 | `applications followed-up` exits non-zero | The row is missing or not submitted | Track it, mark it submitted after you apply, then record the follow-up. Nothing was sent. |
 | `applications follow-up` prints no rows | Nothing is due | Exit 0. That includes an empty list, a date before `follow_up_due`, dismissed rows, and rows already followed up. |
 | `job intake` exits non-zero | Missing journal, unreadable file, non-http URL, a page with no usable title and description, or an eligibility gate failure (location, deadline, title, company cap) | Read the `Recovery` line. Create the journal, paste `--job` JSON, or pass `--html`. `--override` continues after a gate failure. `--referred` skips the title guard and company cap only. Nothing was submitted. |
-| `gate` exits 1 | A hard check failed | Read the check line. Fix the posting or the `eligibility` key, or pass `--override`. Nothing was submitted. |
+| `gate` exits 1 | A hard check failed, `--artifacts` is missing or not a directory, `fill_pack.json` is unreadable or not a JSON object, or a listed PDF is missing | Read the check line. Pass an existing artifacts directory, replace a bad `fill_pack.json`, or render the missing PDF. A malformed numeric eligibility value uses that field's default and prints `note:`. `company_cap` of `0` still turns the cap off. Nothing was submitted. |
 
 ## Configuration / variables
 

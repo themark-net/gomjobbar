@@ -1945,34 +1945,48 @@ def _cmd_gate(jb: GomJobbar, args: argparse.Namespace) -> int:
         else:
             job = {"title": "", "description": "", "url": args.job_url, "source_url": args.job_url}
 
+    journal = jb.get_journal(args.user) or {}
+    pack: dict | None = None
     if artifacts:
-        art = Path(artifacts)
+        art = Path(artifacts).expanduser()
+        if not art.is_dir():
+            print(f"FAIL: artifacts directory {art} does not exist or is not a directory.")
+            print(
+                "Recovery: pass the directory that holds cv.pdf, cover_letter.pdf, or fill_pack.json. "
+                "Nothing was submitted."
+            )
+            return 1
         for name in ("cv.pdf", "cover_letter.pdf"):
             path = art / name
             if path.is_file() and str(path) not in pdfs:
                 pdfs.append(str(path))
-
-    journal = jb.get_journal(args.user) or {}
-    pack = _journal_pack(journal, pack_id)
-    if pack is None and artifacts:
-        pack_path = Path(artifacts) / "fill_pack.json"
-        if pack_path.is_file():
-            try:
-                loaded = json.loads(pack_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                loaded = None
-            if isinstance(loaded, dict):
+        # Without --pack-id the on-disk pack is the age source. Do not fall back to the journal.
+        if not pack_id:
+            pack_path = art / "fill_pack.json"
+            if pack_path.is_file():
+                try:
+                    loaded = json.loads(pack_path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    print(f"FAIL: could not read {pack_path}: {exc}")
+                    print("Recovery: replace fill_pack.json with a JSON object. Nothing was submitted.")
+                    return 1
+                if not isinstance(loaded, dict):
+                    print(f"FAIL: {pack_path} is not a JSON object.")
+                    print("Recovery: replace fill_pack.json with a JSON object. Nothing was submitted.")
+                    return 1
                 pack = loaded
-    if pack_id and pack is None:
-        print(f"FAIL: pack {pack_id} was not found.")
-        print("Recovery: gomjobbar packs list USER, then pass that --pack-id. Nothing was submitted.")
-        return 1
+    if pack_id:
+        pack = _journal_pack(journal, pack_id)
+        if pack is None:
+            print(f"FAIL: pack {pack_id} was not found.")
+            print("Recovery: gomjobbar packs list USER, then pass that --pack-id. Nothing was submitted.")
+            return 1
 
     report = evaluate_gates(
         journal,
         job,
         pdf_paths=pdfs or None,
-        pack=pack if (pack_id or artifacts) else None,
+        pack=pack,
         html=html,
         http_status=http_status,
         fetch_error=fetch_error,

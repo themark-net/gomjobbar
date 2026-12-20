@@ -10,6 +10,11 @@ How this fails:
   the same company inside the window, exits 0
 - ``gate`` / ``job intake --track`` / ``tailor`` / ``prepare`` / ``packs write`` /
   ``pdf`` exit 0 on a hard failure, or ``--override`` still exits 1
+- ``--artifacts`` of a missing directory, or a stale ``fill_pack.json`` beside a
+  newer journal pack, exits 0
+- a missing PDF next to a clean PDF exits 0
+- a warn title guard's detail is replaced when a later rule passes
+- a malformed company cap becomes 0 and a third application exits 0
 
 Recovery: fix the parser or the command, then run the test again. Pass
 ``--override`` only when a person means to continue. Nothing is submitted.
@@ -25,7 +30,19 @@ from typing import Any
 import pytest
 
 from gomjobbar.cli import main_cli
-from gomjobbar.gates import evaluate_gates, parse_location_text
+from gomjobbar.gates import (
+    DEFAULT_COMPANY_CAP,
+    DEFAULT_COMPANY_WINDOW_DAYS,
+    DEFAULT_PACK_FAIL_DAYS,
+    DEFAULT_PACK_WARN_DAYS,
+    DEFAULT_POSTING_FAIL_DAYS,
+    DEFAULT_POSTING_WARN_DAYS,
+    _check_pdf_deny,
+    evaluate_gates,
+    format_gate_text,
+    load_eligibility,
+    parse_location_text,
+)
 
 USER = "fixture-user"
 TODAY = date(2026, 6, 15)
@@ -497,6 +514,31 @@ def _utc_today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+def _freeze_gates_clock(monkeypatch: pytest.MonkeyPatch, day: date = TODAY) -> None:
+    """Pin ``gate`` to ``day``. CLI tests must not read the wall clock."""
+    frozen = datetime(day.year, day.month, day.day, 12, 0, tzinfo=timezone.utc)
+
+    class _FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            return frozen
+
+    monkeypatch.setattr("gomjobbar.gates.datetime", _FrozenDateTime)
+
+
+def _pack(day: date, pack_id: str) -> dict[str, Any]:
+    return {"id": pack_id, "created_at": day.isoformat(), "slots": []}
+
+
+def _application(url: str, company: str) -> dict[str, Any]:
+    return {
+        "url": url,
+        "company": company,
+        "stage": "submitted",
+        "created_at": (TODAY - timedelta(days=3)).isoformat(),
+    }
+
+
 def test_cli_deadline_and_posting_age_block_and_clear_inputs_pass(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -731,3 +773,322 @@ def test_cli_pdf_command_deny_list_blocks_and_a_clean_render_passes(
     assert code == 0, out
     assert "pdf_deny: FAIL" not in out
     assert (clean / "cv.pdf").is_file()
+
+
+def test_artifacts_fill_pack_ages_without_using_a_newer_journal_pack(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY, "pack_fresh")]})
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    stale = _pack(TODAY - timedelta(days=20), "pack_stale")
+    (art / "fill_pack.json").write_text(json.dumps(stale), encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art), "--json"])
+    assert code == 1
+    payload = json.loads(out)
+    assert payload["status"] == "FAIL"
+    assert _status(payload, "pack_age") == "fail"
+    assert _detail(payload, "pack_age")
+    age = next(check for check in payload["checks"] if check["id"] == "pack_age")
+    assert age["parsed"]["age_days"] == 20
+    assert "Nothing was submitted." in payload["recovery"] or payload["submitted"] is False
+
+
+def test_missing_artifacts_directory_fails_closed(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY, "pack_fresh")]})
+    missing = tmp_path / "does_not_exist"
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(missing)])
+    assert code == 1
+    assert f"FAIL: artifacts directory {missing} does not exist or is not a directory." in out
+    assert "Recovery:" in out
+    assert "Nothing was submitted." in out
+
+    not_dir = tmp_path / "not-a-directory"
+    not_dir.write_text("x", encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(not_dir)])
+    assert code == 1
+    assert str(not_dir) in out
+    assert "Recovery:" in out
+    assert "Nothing was submitted." in out
+
+
+def test_corrupt_artifacts_fill_pack_fails_closed(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY, "pack_fresh")]})
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    pack_path = art / "fill_pack.json"
+    pack_path.write_text("{", encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art)])
+    assert code == 1
+    assert "FAIL:" in out
+    assert str(pack_path) in out
+    assert "Recovery:" in out
+    assert "Nothing was submitted." in out
+
+    pack_path.write_text("[]", encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art)])
+    assert code == 1
+    assert "not a JSON object" in out
+    assert "Nothing was submitted." in out
+
+    pack_path.write_bytes(b"\xff")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art)])
+    assert code == 1
+    assert "FAIL:" in out
+    assert str(pack_path) in out
+    assert "Nothing was submitted." in out
+
+
+def test_fresh_artifacts_fill_pack_passes(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY - timedelta(days=20), "pack_stale")]})
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    (art / "fill_pack.json").write_text(json.dumps(_pack(TODAY - timedelta(days=1), "pack_fresh")), encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art), "--json"])
+    assert code == 0, out
+    payload = json.loads(out)
+    assert payload["status"] == "PASS"
+    age = next(check for check in payload["checks"] if check["id"] == "pack_age")
+    assert age["status"] == "pass"
+    assert age["parsed"]["age_days"] == 1
+
+
+def test_artifacts_without_fill_pack_does_not_use_the_journal_pack(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY - timedelta(days=20), "pack_stale")]})
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art), "--json"])
+    assert code == 0, out
+    payload = json.loads(out)
+    assert payload["status"] == "PASS"
+    assert all(check["id"] != "pack_age" for check in payload["checks"])
+
+
+def test_pack_id_still_uses_the_journal_pack(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _freeze_gates_clock(monkeypatch)
+    _seed(capsys, {"eligibility": HOME, "fill_packs": [_pack(TODAY - timedelta(days=20), "pack_old")]})
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    (art / "fill_pack.json").write_text(json.dumps(_pack(TODAY, "pack_new")), encoding="utf-8")
+    code, out = _cli(capsys, ["gate", USER, "--artifacts", str(art), "--pack-id", "pack_old", "--json"])
+    assert code == 1
+    payload = json.loads(out)
+    age = next(check for check in payload["checks"] if check["id"] == "pack_age")
+    assert age["status"] == "fail"
+    assert age["parsed"]["age_days"] == 20
+
+
+def test_missing_pdf_fails_when_another_pdf_exists(tmp_path: Path) -> None:
+    from gomjobbar.pdf_render import render_markdown
+
+    clean = tmp_path / "clean.pdf"
+    made = render_markdown("# Ada Lovelace\n\nPython services on Linux.\n", clean)
+    assert made["status"] == "PASS", made
+    missing = tmp_path / "missing.pdf"
+    report = evaluate_gates({}, pdf_paths=[clean, missing], extra_deny_terms=["cobol"])
+    assert report["status"] == "FAIL"
+    assert _status(report, "pdf_deny") == "fail"
+    assert "missing.pdf" in _detail(report, "pdf_deny")
+
+    skipped = evaluate_gates({}, pdf_paths=[clean, missing])
+    assert _status(skipped, "pdf_deny") == "skip"
+
+    absent = _check_pdf_deny([], ["cobol"])
+    assert absent["status"] == "fail"
+    assert "no PDF was found" in absent["detail"]
+
+
+def test_cli_missing_pdf_fails_when_another_pdf_exists(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from gomjobbar.pdf_render import render_markdown
+
+    _seed(capsys, {"eligibility": {**HOME, "deny_terms": ["cobol"]}})
+    clean = tmp_path / "clean.pdf"
+    made = render_markdown("# Ada Lovelace\n\nPython services on Linux.\n", clean)
+    assert made["status"] == "PASS", made
+    missing = tmp_path / "missing.pdf"
+    code, out = _cli(capsys, ["gate", USER, "--pdf", str(clean), "--pdf", str(missing)])
+    assert code == 1
+    assert "pdf_deny: FAIL" in out
+    assert "missing.pdf" in out
+    assert "Nothing was submitted." in out
+
+
+def test_title_warn_detail_is_not_replaced_by_a_later_pass() -> None:
+    journal = {
+        "eligibility": {
+            "title_guards": [
+                {"pattern": "Engineer", "require_any": ["COBOL"], "severity": "warn"},
+                {"pattern": "Platform", "require_any": ["Python"], "severity": "block"},
+            ]
+        }
+    }
+    job = _job(
+        title="Platform Engineer",
+        description=_job()["description"] + " Python is required for the platform role.",
+    )
+    report = evaluate_gates(journal, job, today=TODAY)
+    assert report["status"] == "WARN"
+    assert _status(report, "title_track") == "warn"
+    detail = _detail(report, "title_track")
+    assert "Engineer" in detail
+    assert "COBOL" in detail
+    assert "posting names" not in detail
+
+    failing = {
+        "eligibility": {
+            "title_guards": [
+                {"pattern": "Engineer", "require_any": ["COBOL"], "severity": "warn"},
+                {"pattern": "Platform", "require_any": ["Rust"], "severity": "block"},
+            ]
+        }
+    }
+    blocked = evaluate_gates(failing, job, today=TODAY)
+    assert _status(blocked, "title_track") == "fail"
+    assert "Rust" in _detail(blocked, "title_track")
+    assert "COBOL" not in _detail(blocked, "title_track")
+
+
+def test_deadline_today_passes_and_yesterday_fails() -> None:
+    same_day = evaluate_gates({"eligibility": HOME}, _job(deadline=TODAY.isoformat()), today=TODAY)
+    assert _status(same_day, "deadline") == "pass"
+    yesterday = TODAY - timedelta(days=1)
+    past = evaluate_gates({"eligibility": HOME}, _job(deadline=yesterday.isoformat()), today=TODAY)
+    assert _status(past, "deadline") == "fail"
+    assert yesterday.isoformat() in _detail(past, "deadline")
+
+
+def test_posting_age_equal_to_fail_days_does_not_fail() -> None:
+    """Fail only when age is greater than fail_days.
+
+    Equality does not fail. The documented defaults are warn 21 and fail 45,
+    so an age of 45 is past the warning and is a warn, not a fail.
+    """
+    assert DEFAULT_POSTING_FAIL_DAYS > DEFAULT_POSTING_WARN_DAYS
+    on_limit = evaluate_gates(
+        {"eligibility": HOME},
+        _job(posted_at=(TODAY - timedelta(days=DEFAULT_POSTING_FAIL_DAYS)).isoformat()),
+        today=TODAY,
+    )
+    assert _status(on_limit, "posting_age") == "warn"
+    assert on_limit["status"] == "WARN"
+    over = evaluate_gates(
+        {"eligibility": HOME},
+        _job(posted_at=(TODAY - timedelta(days=DEFAULT_POSTING_FAIL_DAYS + 1)).isoformat()),
+        today=TODAY,
+    )
+    assert _status(over, "posting_age") == "fail"
+
+
+def test_company_suffix_variants_share_the_cap() -> None:
+    apps = [
+        _application("https://jobs.example.test/inc", "Example Org, Inc."),
+        _application("https://jobs.example.test/llc", "Example Org LLC"),
+    ]
+    capped = evaluate_gates({"applications": apps}, _job(company="Example Org Corp"), today=TODAY)
+    assert _status(capped, "company_cap") == "fail"
+    assert "cap 2" in _detail(capped, "company_cap")
+
+    one = evaluate_gates(
+        {"applications": apps[:1]},
+        _job(company="Example Org LLC"),
+        today=TODAY,
+    )
+    assert _status(one, "company_cap") == "pass"
+    match = next(check for check in one["checks"] if check["id"] == "company_cap")
+    assert match["parsed"]["count"] == 1
+
+
+def test_malformed_journal_numeric_settings_keep_the_default_cap() -> None:
+    apps = [
+        _application("https://jobs.example.test/one", "Example Org"),
+        _application("https://jobs.example.test/two", "Example Org"),
+    ]
+    journal = {
+        "applications": apps,
+        "eligibility": {
+            "company_cap": "two",
+            "company_window_days": "2x",
+            "posting_warn_days": [21],
+            "posting_fail_days": "45d",
+            "pack_warn_days": True,
+            "pack_fail_days": {"days": 14},
+        },
+    }
+    cfg, explicit = load_eligibility(journal)
+    assert cfg["company_cap"] == DEFAULT_COMPANY_CAP
+    assert cfg["company_window_days"] == DEFAULT_COMPANY_WINDOW_DAYS
+    assert cfg["posting_warn_days"] == DEFAULT_POSTING_WARN_DAYS
+    assert cfg["posting_fail_days"] == DEFAULT_POSTING_FAIL_DAYS
+    assert cfg["pack_warn_days"] == DEFAULT_PACK_WARN_DAYS
+    assert cfg["pack_fail_days"] == DEFAULT_PACK_FAIL_DAYS
+    assert "company_cap" in explicit
+    notes = cfg["setting_notes"]
+    assert any("company_cap" in note and "two" in note for note in notes)
+    assert any("company_window_days" in note and "2x" in note for note in notes)
+
+    report = evaluate_gates(journal, _job(), today=TODAY)
+    assert report["status"] == "FAIL"
+    assert _status(report, "company_cap") == "fail"
+    assert "cap 2" in _detail(report, "company_cap")
+    assert any("company_cap" in note and "two" in note for note in report["setting_notes"])
+    text = format_gate_text(report, include_pass=True)
+    assert "note: company_cap='two'" in text
+
+    disabled_cfg, _explicit = load_eligibility({"eligibility": {"company_cap": 0}})
+    assert disabled_cfg["company_cap"] == 0
+    assert disabled_cfg["setting_notes"] == []
+    disabled = evaluate_gates({"applications": apps, "eligibility": {"company_cap": 0}}, _job(), today=TODAY)
+    assert _status(disabled, "company_cap") == "skip"
+    assert "setting_notes" not in disabled
+
+    zero_text, _explicit = load_eligibility({"eligibility": {"company_cap": "0"}})
+    assert zero_text["company_cap"] == 0
+    assert zero_text["setting_notes"] == []
+
+    widened = evaluate_gates({"applications": apps, "eligibility": {"company_cap": "3"}}, _job(), today=TODAY)
+    assert _status(widened, "company_cap") == "pass"
+    assert "cap 3" in _detail(widened, "company_cap")
+    assert "setting_notes" not in widened
+
+    one_peer = evaluate_gates(
+        {"applications": apps[:1], "eligibility": {"company_cap": True}},
+        _job(),
+        today=TODAY,
+    )
+    assert _status(one_peer, "company_cap") == "pass"
+    assert "cap 2" in _detail(one_peer, "company_cap")
+    assert any("company_cap" in note and "True" in note for note in one_peer["setting_notes"])
+
+
+def test_malformed_env_company_cap_keeps_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    apps = [
+        _application("https://jobs.example.test/one", "Example Org"),
+        _application("https://jobs.example.test/two", "Example Org"),
+    ]
+    monkeypatch.setenv("GOMJOBBAR_COMPANY_CAP", "abc")
+    cfg, explicit = load_eligibility({})
+    assert cfg["company_cap"] == DEFAULT_COMPANY_CAP
+    assert "company_cap" in explicit
+    assert any("company_cap" in note and "abc" in note for note in cfg["setting_notes"])
+    report = evaluate_gates({"applications": apps}, _job(), today=TODAY)
+    assert report["status"] == "FAIL"
+    assert _status(report, "company_cap") == "fail"
+    assert "cap 2" in _detail(report, "company_cap")
+    assert any("company_cap" in note and "abc" in note for note in report["setting_notes"])
