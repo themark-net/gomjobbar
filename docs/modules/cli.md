@@ -13,17 +13,39 @@ Console entry point for all primary verbs. Same backend as Streamlit Home. First
 ### How to run
 
 ```bash
+uv sync --frozen
+uv pip install -e .        # uv sync alone does not install the gomjobbar command
 uv run gomjobbar --help
 # or after install: gomjobbar --help
-python -m gomjobbar ...
+uv run --frozen --with-editable . gomjobbar --help   # no separate install step
+python -m gomjobbar ...    # only when the package is installed
 ```
+
+### First run for a new user
+
+```bash
+export GOMJOBBAR_DATA_DIR="$HOME/.local/share/gomjobbar"
+gomjobbar experience init USER [--name NAME] [--path FILE] [--force]
+gomjobbar experience validate experience/USER.json
+gomjobbar experience load USER experience/USER.json
+gomjobbar experience eligibility USER [--home-state WA] [--home-country US] [--allowed-states WA,OR] \
+    [--remote-ok true|false] [--onsite-ok true|false] [--hybrid-ok true|false] \
+    [--deny-terms a,b] [--company-cap N] [--clear]
+gomjobbar journal USER --merge '{"name":"..."}'      # or --merge @FILE
+gomjobbar applications outcome USER --url URL --status rejected
+```
+
+`experience init` writes a blank, valid `gomjobbar.experience/v1` starter and refuses to overwrite an existing file unless `--force` is passed. `experience load` validates the document first and then stores it as the journal, keeping journal-only keys that are already there (`applications`, `eligibility`, `job_leads`, and other keys the document does not set). `experience eligibility` with no flags prints the current rules; flags merge into `eligibility` and never replace the journal. `journal --set` replaces the whole journal, so use `journal --merge` or `experience eligibility` to change one key. `journal --set` and `journal --merge` accept `@FILE`. `applications outcome` stores `{"status": ..., "date": ...}` on the row and leaves the stage alone; `rejected` and `withdrawn` close a submitted row for follow-up. `applications list` prints `outcome` when a row has one.
+
+The CLI prints warnings and errors only. Set `GOMJOBBAR_LOG_LEVEL=info` or `debug` to see log lines such as `config loaded`.
 
 | Command | Purpose |
 |---------|---------|
-| `journal` | get/set journal JSON |
+| `journal` | get, replace (`--set`), or merge top-level keys (`--merge`) of the journal JSON. Both accept inline JSON or `@FILE` |
+| `experience init` / `validate` / `load` / `eligibility` | Write a starter `experience/USER.json`, validate a document, load a validated document into the journal (keeps applications and eligibility), or show and change eligibility rules. Local only. Does not submit |
 | `skills log` / `skills list` | Append evidence on a journal skill, or print skills and their evidence. Local write only. Does not submit. Drop-in: `templates/skill-tracking/` |
 | `role sentence` | Save one sentence on a journal role (`--title`, optional `--company`, `--sentence`). Local write only. Does not submit. |
-| `applications list` / `track` / `stage` / `follow-up` / `followed-up` | Application list on the journal key `applications`. `stage submitted` stores `submitted_at` and `follow_up_due` (local calendar date plus 5 days) and clears `followed_up_at`. `follow-up` lists due rows. `followed-up` sets `followed_up_at` and leaves the stage. Stamps print in local time with a short zone label. Empty fields are omitted. An unparseable `submitted_at` is printed once. Local record only. Does not submit and does not send mail. See [applications.md](applications.md) |
+| `applications list` / `track` / `stage` / `outcome` / `follow-up` / `followed-up` | `outcome --url URL --status STATUS` records pending, interview, offer, no_response, rejected, or withdrawn and leaves the stage. Application list on the journal key `applications`. `stage submitted` stores `submitted_at` and `follow_up_due` (local calendar date plus 5 days) and clears `followed_up_at`. `follow-up` lists due rows. `followed-up` sets `followed_up_at` and leaves the stage. Stamps print in local time with a short zone label. Empty fields are omitted. An unparseable `submitted_at` is printed once. Local record only. Does not submit and does not send mail. See [applications.md](applications.md) |
 | `score` | fit assessment (`--job` JSON or `--job-url`) |
 | `synthesize` | tailored materials + optional tracker print |
 | `tailor` | full application package + optional `--output` dir. On PASS, `--output` writes `tailored_resume.md`, `cover_letter.md`, and `fact_sheet.md` with an atomic replace, and the command prints a short summary (job, fit, status, paths, `Nothing was submitted.`). `--outreach` adds draft text only (`outreach_variants.md` when `--output` is set) and prints `Nothing was sent` with `submitted=false`. `--review` (requires `--output`) runs the fresh-context reviewer. A missing role sentence is REVIEW and writes nothing. A restricted term in the resume, letter, fact sheet journal sections, answers, outreach, synthesis, report seed, tracker row, or ATS audit is FAIL and writes nothing. A level or pay range that appears only in the posting does not fail a clean journal. `submitted` stays false (#24) |
@@ -61,7 +83,9 @@ python -m gomjobbar ...
 
 | Symptom | Likely cause | Recovery |
 |---------|--------------|----------|
-| command not found | package not installed | `uv pip install -e .` or `./run.sh` once |
+| command not found, or `Failed to spawn: gomjobbar` | package not installed (`uv sync` alone does not install it) | `uv pip install -e .`, `uv run --frozen --with-editable . gomjobbar ...`, or `./run.sh` once |
+| `FAIL: no journal for USER` | nothing has been loaded for that user yet | Follow the `Recovery` line: `experience init USER`, fill in the file, `experience load USER experience/USER.json` |
+| `FAIL: the JSON you passed could not be read` | bad inline JSON for `journal --set` or `--merge` | Fix the quoting, or pass `@FILE`. Nothing was written |
 | missing required args | argparse | re-read `--help` for that subcommand |
 | `skills log` blank name, no repo/commit/link, bad date, a string `skills` value, or a banned term in `--skill`, `--repo`, or `--context` | the log was refused and nothing was written | Read the `FAIL` and `Recovery` lines. Pass a skill name and at least one of `--repo`, `--commit`, `--link`. Use `--date YYYY-MM-DD` or omit it. Store `skills` as a list, not a string. |
 | `skills log` cannot open the journal | data folder missing or not writable | `FAIL` + `Recovery` names `GOMJOBBAR_DATA_DIR` or `JOURNAL_DB_PATH`. Point either at a writable folder. |

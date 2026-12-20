@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (fresh-user onboarding)
+
+### Added
+
+- `gomjobbar experience init USER` writes a blank, valid starter `experience/USER.json`. It refuses to overwrite an existing file unless `--force` is passed.
+- `gomjobbar experience load USER PATH` validates an experience document and stores it as the journal, keeping applications, eligibility, and other journal-only keys already there.
+- `gomjobbar experience eligibility USER` shows the eligibility rules, and flags such as `--home-state`, `--remote-ok`, `--deny-terms`, and `--company-cap` change them without replacing the journal.
+- `gomjobbar applications outcome USER --url URL --status STATUS` records a local outcome (`pending`, `interview`, `offer`, `no_response`, `rejected`, `withdrawn`) and leaves the stage alone. `rejected` and `withdrawn` stop follow-up reminders. `applications list` prints the outcome when a row has one.
+- `gomjobbar journal USER --merge JSON` merges top-level keys into the journal. `journal --set` and `journal --merge` accept `@FILE`.
+- README section "Command line from zero" walks a new user from install to outcome. `tests/test_fresh_user_e2e.py` runs that walk from an empty directory.
+
+### Fixed
+
+- The missing-journal error now points at `experience init` and `experience load`.
+- Bad JSON passed to `journal --set` no longer suggests the database is corrupt.
+- `experience validate` on a missing file suggests checking the path or running `experience init`.
+- `import` refuses a `gomjobbar.experience/v1` document instead of silently turning it into a mangled "LinkedIn Import" journal. It points at `experience load`.
+- `job intake --job` with no description no longer tells you to "paste the posting with --job JSON" when you already did.
+- Debug and info log lines (`config loaded`, `journal upserted`) are hidden by default. Set `GOMJOBBAR_LOG_LEVEL=info` or `debug` to see them.
+
 ## [Unreleased] (follow-up skips closed applications)
 
 ### Fixed

@@ -28,6 +28,58 @@ cp .env.example .env
 
 Install every extra for imports and PDF output: `uv pip install -e '.[documents,ui,pdf]'`. See `pyproject.toml`.
 
+### Command line from zero
+
+`uv sync` does not install the `gomjobbar` command, because the project is not packaged for uv. Install it once into the project environment:
+
+```bash
+uv sync --frozen
+uv pip install -e .
+uv run gomjobbar --help
+```
+
+Or skip the install and run `uv run --frozen --with-editable . gomjobbar --help`.
+
+Keep your data outside the repository:
+
+```bash
+export GOMJOBBAR_DATA_DIR="$HOME/.local/share/gomjobbar"
+```
+
+Then set up your own experience, rules, and first application. Replace `alex` with your own user key.
+
+```bash
+# 1. Write a blank starter document and fill in your skills and roles.
+uv run gomjobbar experience init alex --name "Alex Example"
+#    writes experience/alex.json
+
+# 2. Check it, then store it as your journal.
+uv run gomjobbar experience validate experience/alex.json
+uv run gomjobbar experience load alex experience/alex.json
+
+# 3. Set the eligibility rules the gate uses. Flags merge; the rest of the journal stays.
+uv run gomjobbar experience eligibility alex --home-state WA --home-country US --remote-ok true
+
+# 4. Check a posting, then track it.
+uv run gomjobbar gate alex --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote"}'
+uv run gomjobbar job intake alex --job '{"title":"Platform Engineer","company":"Example Org","location":"US, Remote","url":"https://jobs.example.org/1","description":"Run Linux hosts."}' --track
+
+# 5. Draft the package. You review it and submit it yourself.
+uv run gomjobbar tailor alex --job '{"title":"Platform Engineer","company":"Example Org","description":"Run Linux hosts."}' --output ./artifacts/example-org
+
+# 6. After you apply, record it. Follow-up reminders start 5 days later.
+uv run gomjobbar applications stage alex --url https://jobs.example.org/1 --stage submitted
+uv run gomjobbar applications follow-up alex
+
+# 7. Record what happened. rejected and withdrawn stop the follow-up reminder.
+uv run gomjobbar applications outcome alex --url https://jobs.example.org/1 --status rejected
+uv run gomjobbar applications list alex
+```
+
+`experience load` and `journal --merge` keep applications and eligibility already on the journal. `journal --set` replaces the whole journal. Both `journal --set` and `journal --merge` accept `@FILE` to read JSON from a file.
+
+A filled example document is in [skills/experience-capture/fixtures/example.json](skills/experience-capture/fixtures/example.json).
+
 ### Try it with sample data
 
 The offline walk seeds a dummy Alex Example journal and mailbox leads. It needs no IMAP login and writes `artifacts/sim-dogfood/journal.db` for user `sim`.

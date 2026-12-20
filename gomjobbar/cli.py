@@ -18,6 +18,7 @@ import json
 import re
 import sqlite3
 import sys
+from typing import Any
 from pathlib import Path
 
 from .asks import FAIL_NEAR_FILL_COPY, format_near_cli_line, has_near_candidates
@@ -80,6 +81,11 @@ def _print_application_rows(rows: list[dict]) -> None:
         print(f"title: {row.get('title') or ''}")
         print(f"stage: {row.get('stage') or ''}")
         print(f"url: {row.get('url') or ''}")
+        outcome = row.get("outcome")
+        if isinstance(outcome, dict):
+            outcome = outcome.get("status")
+        if isinstance(outcome, str) and outcome.strip():
+            print(f"outcome: {outcome.strip()}")
         for key in ("submitted_at", "follow_up_due", "followed_up_at"):
             raw = str(row.get(key) or "").strip()
             if not raw:
@@ -174,8 +180,9 @@ def _journal_pack(journal: dict | None, pack_id: str | None) -> dict | None:
 def _missing_journal(user: str) -> int:
     print(
         f"FAIL: no journal for {user}.\n"
-        f"Recovery: create one with `gomjobbar import {user} --file resume.md` "
-        f"or `gomjobbar journal {user} --set '{{...}}'`, then run the command again. "
+        f"Recovery: create one with `gomjobbar experience init {user}`, fill in "
+        f"experience/{user}.json, then run `gomjobbar experience load {user} experience/{user}.json`. "
+        f"You can also use `gomjobbar import {user} --file resume.md`. Then run the command again. "
         "Nothing was submitted."
     )
     return 1
@@ -232,7 +239,14 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
             print(f"FAIL: unknown stage {stage}.")
             print(
                 "Recovery: use tracked, filling, ready, submitted, or dismissed. "
-                "submitted only records that you already applied. Nothing was submitted."
+                "submitted only records that you already applied. "
+                + (
+                    f"To record rejected or withdrawn, use `gomjobbar applications outcome {user} "
+                    f"--url URL --status {stage.lower()}`. "
+                    if stage.lower() in ("rejected", "withdrawn")
+                    else ""
+                )
+                + "Nothing was submitted."
             )
             return 1
         result = set_stage(jb.db, user, url, stage)
@@ -283,7 +297,29 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
         _print_application_rows([result["application"]])
         print("Recorded the follow-up. The stage is still submitted. Nothing was sent.")
         return 0
-    print("applications commands: list | track | stage | follow-up | followed-up")
+    if op == "outcome":
+        from .applications import OUTCOMES, record_outcome
+
+        result = record_outcome(jb.db, user, args.url, args.status)
+        if not result.get("ok"):
+            print(f"FAIL: {result.get('error')}")
+            if result.get("reason") == "status":
+                allowed = ", ".join(OUTCOMES)
+                print(f"Recovery: use one of {allowed}. Nothing was written.")
+            elif result.get("reason") == "url":
+                print("Recovery: pass --url starting with http:// or https://. Nothing was written.")
+            else:
+                print(
+                    "Recovery: track it first with "
+                    f"`gomjobbar applications track {user} --url {args.url}`, then record the outcome. "
+                    "Nothing was written."
+                )
+            return 1
+        row = result["application"]
+        _print_application_rows([row])
+        print("Recorded the outcome locally. The stage is unchanged. Nothing was sent.")
+        return 0
+    print("applications commands: list | track | stage | outcome | follow-up | followed-up")
     return 1
 
 
@@ -427,6 +463,98 @@ def _draft_recovery(package: dict, status: str) -> str:
     )
 
 
+def _journal_json_arg(raw: str) -> Any:
+    """Parse inline JSON, or read it from a file when the value starts with @."""
+    text = raw
+    if raw.startswith("@"):
+        text = Path(raw[1:]).read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+def _cmd_experience_setup(args: argparse.Namespace, jb: GomJobbar) -> int:
+    from .experience_setup import load_document, merged_journal, write_starter
+
+    op = args.experience_cmd
+    if op == "init":
+        if not args.path and ("/" in args.user or "\\" in args.user or args.user in (".", "..")):
+            print(f"FAIL: {args.user!r} cannot be used as a file name.")
+            print("Recovery: pass --path for where to write the starter. Nothing was written.")
+            return 1
+        path = args.path or str(Path("experience") / f"{args.user}.json")
+        result = write_starter(path, args.user, args.name or "", force=bool(args.force))
+        if not result.get("ok"):
+            print(f"FAIL: {result.get('error')}")
+            print(result.get("recovery"))
+            return 1
+        print(f"Wrote starter experience document: {result['path']}")
+        print("Next: fill in your skills and roles, then run:")
+        print(f"  gomjobbar experience validate {result['path']}")
+        print(f"  gomjobbar experience load {args.user} {result['path']}")
+        print("Nothing was submitted.")
+        return 0
+    if op == "load":
+        result = load_document(args.path)
+        if not result.get("ok"):
+            print(f"FAIL: {args.path} did not pass validation.")
+            for err in result.get("errors") or []:
+                print(f"  {err}")
+            print(
+                result.get("recovery")
+                or "Recovery: fix the file and run experience validate again. Nothing was submitted."
+            )
+            return 1
+        existing = jb.get_journal(args.user)
+        jb.update_journal(args.user, merged_journal(existing, result["data"]))
+        kept = sorted(k for k in (existing or {}) if k not in result["data"])
+        print(f"Loaded {args.path} into the journal for {args.user}.")
+        if kept:
+            print(f"Kept journal keys: {', '.join(kept)}.")
+        print("Nothing was submitted.")
+        return 0
+    if op == "eligibility":
+        journal = jb.get_journal(args.user)
+        if journal is None:
+            return _missing_journal(args.user)
+        rules = {} if args.clear else dict(journal.get("eligibility") or {})
+        changed = bool(args.clear)
+        for attr, key in (
+            ("home_state", "home_state"),
+            ("home_country", "home_country"),
+        ):
+            value = getattr(args, attr)
+            if value is not None:
+                rules[key] = value.strip().upper()
+                changed = True
+        if args.allowed_states is not None:
+            rules["allowed_states"] = [s.strip().upper() for s in args.allowed_states.split(",") if s.strip()]
+            changed = True
+        if args.deny_terms is not None:
+            rules["deny_terms"] = [s.strip() for s in args.deny_terms.split(",") if s.strip()]
+            changed = True
+        for flag in ("remote", "onsite", "hybrid"):
+            value = getattr(args, f"{flag}_ok")
+            if value is not None:
+                rules[f"{flag}_ok"] = value == "true"
+                changed = True
+        if args.company_cap is not None:
+            if args.company_cap < 0:
+                print("FAIL: --company-cap cannot be negative.")
+                print("Recovery: pass 0 to turn the cap off, or a positive number. Nothing was written.")
+                return 1
+            rules["company_cap"] = args.company_cap
+            changed = True
+        if changed:
+            journal = dict(journal)
+            journal["eligibility"] = rules
+            jb.update_journal(args.user, journal)
+            print(f"Saved eligibility rules for {args.user}.")
+        print(json.dumps({"eligibility": rules}, indent=2))
+        print("Nothing was submitted.")
+        return 0
+    print("experience commands: init | validate | load | eligibility")
+    return 1
+
+
 def _experience_validate(path: str) -> int:
     from .experience_schema import validate_experience_file
 
@@ -439,6 +567,12 @@ def _experience_validate(path: str) -> int:
     print(json.dumps(payload, indent=2))
     if result.get("ok"):
         return 0
+    if any(str(e).startswith("file not found") for e in payload["errors"]):
+        print(
+            "Recovery: check the path, or create a starter with `gomjobbar experience init USER` "
+            "(writes experience/USER.json). Nothing was submitted."
+        )
+        return 1
     print(result.get("recovery") or "Recovery: fix the file and run experience validate again. Nothing was submitted.")
     return 1
 
@@ -446,7 +580,14 @@ def _experience_validate(path: str) -> int:
 def main_cli(argv: list[str] | None = None) -> int:
     try:
         return _dispatch_cli(argv)
-    except (OSError, sqlite3.Error, json.JSONDecodeError) as exc:
+    except json.JSONDecodeError as exc:
+        print(f"FAIL: the JSON you passed could not be read ({exc}).")
+        print(
+            "Recovery: check the JSON quoting, or pass a file as @path/to/file.json. "
+            "Nothing was written and nothing was submitted."
+        )
+        return 1
+    except (OSError, sqlite3.Error) as exc:
         _print_cli_failure(exc)
         return 1
     except ValueError as exc:
@@ -465,7 +606,16 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
 
     p_j = sub.add_parser("journal", help="Inspect or update the experience journal")
     p_j.add_argument("user", help="user key (e.g. email or id)")
-    p_j.add_argument("--set", metavar="JSON", help="store JSON blob as the journal for user")
+    p_j.add_argument(
+        "--set",
+        metavar="JSON",
+        help="replace the whole journal for user with this JSON blob (inline JSON or @FILE)",
+    )
+    p_j.add_argument(
+        "--merge",
+        metavar="JSON",
+        help="merge top-level keys into the journal (inline JSON or @FILE); other keys stay",
+    )
     p_j.add_argument("--get", action="store_true", help="print current journal")
 
     p_sk = sub.add_parser(
@@ -486,11 +636,44 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
 
     p_ex = sub.add_parser(
         "experience",
-        help="Validate an experience document against the schema and privacy scan. Does not submit.",
+        help=(
+            "Start, validate, or load an experience document, or set eligibility rules. "
+            "Local only. Does not submit."
+        ),
     )
     ex_sub = p_ex.add_subparsers(dest="experience_cmd", required=True)
     p_val = ex_sub.add_parser("validate", help="Validate a JSON file. Local read only. Does not submit.")
     p_val.add_argument("path", help="Path to an experience JSON document")
+    p_init = ex_sub.add_parser(
+        "init",
+        help="Write a blank starter experience/USER.json to fill in. Does not overwrite unless --force.",
+    )
+    p_init.add_argument("user", help="user key, same as journal")
+    p_init.add_argument("--path", help="Where to write the starter (default: experience/USER.json)")
+    p_init.add_argument("--name", default="", help="Your name for the document")
+    p_init.add_argument("--force", action="store_true", help="Replace an existing file with a blank starter")
+    p_load = ex_sub.add_parser(
+        "load",
+        help=(
+            "Validate an experience document and store it as the journal for USER. "
+            "Keeps applications, eligibility, and leads already on the journal."
+        ),
+    )
+    p_load.add_argument("user", help="user key, same as journal")
+    p_load.add_argument("path", help="Path to an experience JSON document")
+    p_elig = ex_sub.add_parser(
+        "eligibility",
+        help="Show or change the journal eligibility rules the gate uses. Merges; never replaces the journal.",
+    )
+    p_elig.add_argument("user", help="user key, same as journal")
+    p_elig.add_argument("--home-state", help="Two-letter home state, for example WA")
+    p_elig.add_argument("--home-country", help="Home country, for example US")
+    p_elig.add_argument("--allowed-states", help="Comma-separated states you will work in")
+    for flag in ("remote", "onsite", "hybrid"):
+        p_elig.add_argument(f"--{flag}-ok", choices=["true", "false"], help=f"Whether {flag} roles are OK")
+    p_elig.add_argument("--deny-terms", help="Comma-separated deny-list terms for rendered PDFs")
+    p_elig.add_argument("--company-cap", type=int, help="Max active applications per company in the window (0 turns it off)")
+    p_elig.add_argument("--clear", action="store_true", help="Remove all eligibility rules before applying the flags")
 
     p_role = sub.add_parser(
         "role",
@@ -543,6 +726,16 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         help="Record that you followed up. Does not change the stage and does not send mail.",
     )
     p_app_did.add_argument("user", help="user key, same as journal")
+    p_app_out = app_sub.add_parser(
+        "outcome",
+        help=(
+            "Record a local outcome (pending, interview, offer, no_response, rejected, withdrawn). "
+            "Leaves the stage. rejected and withdrawn stop follow-up reminders. Does not send mail."
+        ),
+    )
+    p_app_out.add_argument("user", help="user key, same as journal")
+    p_app_out.add_argument("--url", required=True, help="Job page URL already on the list")
+    p_app_out.add_argument("--status", required=True, help="pending, interview, offer, no_response, rejected, or withdrawn")
     p_app_did.add_argument("--url", required=True, help="Job page URL on the list")
 
     p_s = sub.add_parser("score", help="Run Gom-Jabbar fit assessment on a job for a user")
@@ -958,11 +1151,29 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     jb = GomJobbar()
 
     if args.cmd == "journal":
+        wrote = False
         if args.set:
-            data = json.loads(args.set)
+            data = _journal_json_arg(args.set)
+            if not isinstance(data, dict):
+                print("FAIL: the journal must be a JSON object.")
+                print("Recovery: pass a JSON object such as '{...}' or @file.json. Nothing was written.")
+                return 1
             jb.update_journal(args.user, data)
             print(f"Journal for {args.user} updated.")
-        if args.get or not args.set:
+            wrote = True
+        if args.merge:
+            patch = _journal_json_arg(args.merge)
+            if not isinstance(patch, dict):
+                print("FAIL: --merge needs a JSON object.")
+                print("Recovery: pass a JSON object such as '{...}' or @file.json. Nothing was written.")
+                return 1
+            current = dict(jb.get_journal(args.user) or {})
+            current.update(patch)
+            jb.update_journal(args.user, current)
+            merged_keys = ", ".join(sorted(patch)) or "no keys"
+            print(f"Journal for {args.user} merged: {merged_keys}.")
+            wrote = True
+        if args.get or not wrote:
             j = jb.get_journal(args.user)
             print(json.dumps(j, indent=2) if j else "No journal found.")
         return 0
@@ -992,7 +1203,9 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "experience":
-        return _experience_validate(args.path)
+        if args.experience_cmd == "validate":
+            return _experience_validate(args.path)
+        return _cmd_experience_setup(args, jb)
 
     if args.cmd == "role":
         journal = jb.get_journal(args.user) or {}
@@ -1273,6 +1486,16 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "import":
+        from .experience_setup import looks_like_experience_document
+
+        if looks_like_experience_document(args.file):
+            print(f"FAIL: {args.file} is a gomjobbar experience document, not a resume export.")
+            print(
+                "Recovery: load it with "
+                f"`gomjobbar experience load {args.user} {args.file}`. "
+                "Nothing was written and nothing was submitted."
+            )
+            return 1
         result = jb.import_journal(
             args.user,
             args.file,
@@ -1887,7 +2110,7 @@ def _cmd_leads(jb: GomJobbar, args: argparse.Namespace) -> int:
 
 
 _INTAKE_RECOVERY = (
-    "Recovery: paste the posting with --job JSON, or pass --html of a saved posting. "
+    "Recovery: pass --job JSON with both a title and a description, or pass --html of a saved posting. "
     "Nothing was submitted."
 )
 

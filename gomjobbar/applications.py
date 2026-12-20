@@ -196,6 +196,49 @@ def set_stage(db: ExperienceJournalDB, user_key: str, url: str, stage: str) -> d
     return {"ok": True, "application": _public(app)}
 
 
+OUTCOMES = (
+    "pending",
+    "interview",
+    "offer",
+    "no_response",
+    "rejected",
+    "withdrawn",
+)
+
+
+def record_outcome(
+    db: ExperienceJournalDB, user_key: str, url: str, status: str
+) -> dict[str, Any]:
+    """Store a local outcome on a tracked row. Never submits and never sends mail.
+
+    The stage is left as it is, so company caps and lists keep counting the row
+    the same way. A ``rejected`` or ``withdrawn`` outcome closes a submitted row
+    for follow-up (see ``is_closed``).
+    """
+    clean_status = (status or "").strip().lower()
+    if clean_status not in OUTCOMES:
+        return {"ok": False, "error": f"Unknown outcome {status}.", "reason": "status"}
+    clean = (url or "").strip()
+    if not http_job_url(clean):
+        return {
+            "ok": False,
+            "error": "Outcome needs an http:// or https:// job page URL.",
+            "reason": "url",
+        }
+    journal = db.get(user_key) or {}
+    apps = _apps(journal)
+    app = _find_in(apps, clean)
+    if app is None:
+        return {"ok": False, "error": "Save the job before recording its outcome.", "reason": "missing"}
+    now = utc_now().isoformat()
+    app["outcome"] = {"status": clean_status, "date": now[:10]}
+    app["updated_at"] = now
+    _store(db, user_key, journal, apps)
+    public = _public(app)
+    public["outcome"] = clean_status
+    return {"ok": True, "application": public}
+
+
 def record_fill_page(
     db: ExperienceJournalDB,
     user_key: str,
@@ -411,6 +454,7 @@ def _public(app: dict[str, Any]) -> dict[str, Any]:
         "submitted_at": app.get("submitted_at") or "",
         "follow_up_due": _resolved_due(app),
         "followed_up_at": app.get("followed_up_at") or "",
+        "outcome": app.get("outcome"),
         "pages": pages,
     }
 

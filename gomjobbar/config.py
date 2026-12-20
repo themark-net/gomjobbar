@@ -18,7 +18,14 @@ from dotenv import load_dotenv
 # Default structlog writes to stdout and used to break:
 #   gomjobbar score USER --job "$(python -m gomjobbar.sim_dogfood --print-role 0)"
 # with `Bad --job JSON: Extra data: line 1 column 5`.
-structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stderr))
+# Quiet by default: debug and info lines ("config loaded", "journal upserted")
+# cluttered first-run output. Set GOMJOBBAR_LOG_LEVEL=debug or info to see them.
+_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40, "critical": 50}
+_log_level = _LEVELS.get(os.environ.get("GOMJOBBAR_LOG_LEVEL", "").strip().lower(), 30)
+structlog.configure(
+    logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+    wrapper_class=structlog.make_filtering_bound_logger(_log_level),
+)
 logger = structlog.get_logger("gomjobbar")
 
 _DB_NAME = "gomjobbar_journal.db"
