@@ -501,10 +501,11 @@ def parse_location_text(text: str) -> dict[str, Any]:
         (r"\bsouth africa\b", "South Africa"),
         (r"\b(?:europe|european union|eu)\b", "Europe"),
     )
-    for _pattern, _name in _foreign:
-        if re.search(_pattern, raw, re.IGNORECASE):
-            country = _name
-            break
+    if not country:
+        for _pattern, _name in _foreign:
+            if re.search(_pattern, raw, re.IGNORECASE):
+                country = _name
+                break
     if nationwide and not states:
         return _location("remote-us", [], raw, country or "US")
     if remote and states:
@@ -821,6 +822,14 @@ def _check_location(
     flag = "hybrid_ok" if mode == "hybrid" else "onsite_ok"
     if _flag_false(cfg, explicit, flag):
         return _check("location", "fail", f"Posting is {place} and {flag} is false. Parsed: {raw!r}.", parsed=parsed)
+    if not states:
+        foreign = _foreign_snippet_country(resolved.get("snippets") or [])
+        if not foreign:
+            _resolved_country = str(resolved.get("country") or country or "").strip()
+            if _resolved_country and _resolved_country.casefold() not in _US_COUNTRY_NAMES:
+                foreign = _resolved_country
+        if foreign:
+            return _foreign_remote_check(cfg, explicit, user_states, country, foreign, raw, parsed)
     if states and user_states and user_states.isdisjoint(states):
         return _check(
             "location",

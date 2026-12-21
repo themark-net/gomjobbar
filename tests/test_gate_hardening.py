@@ -484,3 +484,64 @@ def test_b0008_truncation_non_numeric_company_cap():
 
 def test_b0008_truncation_negative_string_company_cap():
     _assert_truncated_note("-" + "9" * 200)
+
+
+@pytest.mark.parametrize("location", [
+    "Remote (US or Canada)",
+    "Remote - Canada or US",
+    "Remote - Canada or USA",
+    "Remote - Canada/US",
+    "Remote (Canada, US)",
+    "Remote - Canada & US",
+    "Remote, Canada and United States",
+    "Remote - UK or US",
+    "Remote - India or USA",
+    "Remote - EMEA or US",
+    "Remote (US, Canada, UK)",
+    "Remote - North America (US and Canada)",
+    "Remote - Canada, United States",
+])
+def test_b0005_multi_country_remote_naming_us_passes(location):
+    _assert_location({"eligibility": HOME}, _job(location=location), "pass")
+
+
+def test_b0005_cli_multi_country_remote_passes(capsys):
+    _seed(capsys, {"eligibility": HOME})
+    exit_code, _output = _cli(capsys, ["gate", USER, "--job", json.dumps(_job(location="Remote - Canada or US"))])
+    assert exit_code == 0
+
+
+@pytest.mark.parametrize("location", [
+    "Remote - Canada",
+    "Remote (EMEA)",
+    "Remote, United Kingdom",
+    "Remote - UK",
+    "Remote - India",
+])
+def test_b0005_pure_foreign_remote_still_fails(location):
+    _assert_location({"eligibility": HOME}, _job(location=location), "fail")
+
+
+@pytest.mark.parametrize("location", [
+    "Hybrid - Toronto, Canada",
+    "Onsite - Vancouver, Canada",
+    "Onsite - Canada",
+    "Hybrid - UK",
+])
+def test_b0005_foreign_hybrid_and_onsite_fail(location):
+    _assert_location({"eligibility": HOME}, _job(location=location), "fail")
+
+
+def test_b0005_us_hybrid_still_passes():
+    _assert_location({"eligibility": HOME}, _job(location="Hybrid - Seattle, WA"), "pass")
+
+
+def test_b0005_foreign_onsite_without_preference_warns():
+    _assert_location({}, _job(location="Onsite - Canada"), "warn")
+
+
+def test_b0005_cli_foreign_hybrid_fails(capsys):
+    _seed(capsys, {"eligibility": HOME})
+    exit_code, output = _cli(capsys, ["gate", USER, "--job", json.dumps(_job(location="Hybrid - Toronto, Canada"))])
+    assert exit_code == 1
+    assert "location: FAIL" in output
