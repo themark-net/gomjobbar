@@ -825,7 +825,7 @@ def _check_location(
     if not states:
         foreign = _foreign_snippet_country(resolved.get("snippets") or [])
         if not foreign:
-            _resolved_country = str(resolved.get("country") or country or "").strip()
+            _resolved_country = str(resolved.get("country") or "").strip()
             if _resolved_country and _resolved_country.casefold() not in _US_COUNTRY_NAMES:
                 foreign = _resolved_country
         if foreign:

@@ -261,6 +261,7 @@ def test_cli_db_flag_selects_database_without_env(cli: Cli) -> None:
 
 def test_cli_db_flag_on_experience_and_gate(cli: Cli) -> None:
     other = cli.root / "elsewhere" / "exp.db"
+    other.parent.mkdir()
     ok(cli.run("experience", "init", USER))
     ok(cli.run("experience", "load", USER, f"experience/{USER}.json", "--db", str(other)))
     out = ok(cli.run("experience", "eligibility", USER, "--home-state", "WA", "--db", str(other)))

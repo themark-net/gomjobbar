@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (closed applications view and polish)
+
+### Added
+
+- `applications list USER --closed` prints only closed applications: rows whose stage is `rejected` or `withdrawn`, and rows closed by a `rejected` or `withdrawn` outcome. Each row prints its `id`, `stage`, and `outcome` when it has one. When there are none it prints `No closed applications.`
+- `applications list USER --all` prints the default rows plus rows whose stage is `rejected` or `withdrawn`. Dismissed rows are never listed.
+- `applications list --closed --all` exits non-zero with a recovery line and writes nothing. The default `applications list` output is unchanged (B-0012).
+- tests/test_slice8_closed_view_and_polish.py covers the closed and all list views, the `--db` checks, cross-user `--id` isolation, the `user_key` mismatch warning, and the fill_pack.json file-type messages.
+
+### Fixed
+
+- `--db PATH` passed more than once with different paths exits non-zero with a recovery line and writes nothing. Repeating the same path is fine.
+- `--db PATH` whose parent folder does not exist exits non-zero with a recovery line and creates no folder and no database file.
+- The `experience load` warning for a `user_key` that differs from USER is printed before the write and no longer says the document "was loaded" before the write runs.
+- `gate --artifacts` reports a fill_pack.json that is a FIFO or another non-regular file as "is not a regular file". Directories still say "is a directory", and broken symlinks still say "dangling symlink".
+- The hybrid and onsite location check no longer falls back to the user's home country when reading a structured posting country.
+
 ## [Unreleased] (gate hardening)
 
 ### Fixed

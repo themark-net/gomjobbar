@@ -88,8 +88,33 @@ def hidden_job_urls(journal: dict[str, Any] | None) -> set[str]:
     return urls
 
 
-def list_applications(journal: dict[str, Any] | None) -> list[dict[str, Any]]:
-    rows = [_public(app) for app in _apps(journal or {}) if app.get("stage") in _ACTIVE]
+LIST_VIEWS = ("open", "closed", "all")
+
+
+def list_applications(journal: dict[str, Any] | None, *, view: str = "open") -> list[dict[str, Any]]:
+    """Rows for ```applications list```.
+
+    ```view="open"``` (the default) lists rows whose stage is tracked, filling,
+    ready, or submitted, including submitted rows closed by a rejected or
+    withdrawn outcome. ```view="closed"``` lists only closed rows: rows whose
+    stage is rejected or withdrawn, and rows closed by a rejected or withdrawn
+    outcome. ```view="all"``` lists the open rows plus rows whose stage is
+    rejected or withdrawn. Dismissed rows are never listed. Any other view
+    raises ```ValueError```.
+    """
+    if view not in LIST_VIEWS:
+        raise ValueError(f"Unknown applications list view {view!r}. Use one of: {', '.join(LIST_VIEWS)}.")
+    rows: list[dict[str, Any]] = []
+    for app in _apps(journal or {}):
+        stage = str(app.get("stage") or "").strip().lower()
+        if view == "closed":
+            keep = is_closed(app)
+        elif view == "all":
+            keep = app.get("stage") in _ACTIVE or stage in CLOSED_STAGES
+        else:
+            keep = app.get("stage") in _ACTIVE
+        if keep:
+            rows.append(_public(app))
     for row in rows:
         if is_closed(row):
             # A rejected or withdrawn row is never due, so it shows no due date.

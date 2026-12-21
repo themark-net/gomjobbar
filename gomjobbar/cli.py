@@ -231,8 +231,18 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
         return _missing_journal(user)
     op = args.applications_cmd
     if op == "list":
+        want_closed = bool(getattr(args, "closed", False))
+        want_all = bool(getattr(args, "list_all", False))
+        if want_closed and want_all:
+            print("FAIL: --closed and --all cannot be used together.")
+            print(
+                "Recovery: use --closed for closed applications only, --all for every application, "
+                "or neither for the default list. Nothing was written."
+            )
+            return 1
+        view = "closed" if want_closed else "all" if want_all else "open"
         bad = unparseable_submitted_rows(journal)
-        rows = list_applications(journal)
+        rows = list_applications(journal, view=view)
         bad_urls = {str(row.get("url") or "") for row in bad}
         clean_rows = [row for row in rows if str(row.get("url") or "") not in bad_urls]
         if clean_rows:
@@ -241,7 +251,7 @@ def _cmd_applications(args: argparse.Namespace, jb: GomJobbar) -> int:
             _print_bad_submitted(bad)
             return 1
         if not rows:
-            print("No applications.")
+            print("No closed applications." if view == "closed" else "No applications.")
             return 0
         return 0
     if op == "track":
@@ -578,7 +588,7 @@ def _cmd_experience_setup(args: argparse.Namespace, jb: GomJobbar) -> int:
             # Warn before writing, and keep the target user as the stored user_key.
             print(
                 f"Warning: {args.path} has user_key {doc_user!r}, which differs from {args.user!r}. "
-                f"It was loaded into the journal for {args.user}, and user_key is stored as {args.user!r}."
+                f"Loading into the journal for {args.user} with user_key={args.user!r}."
             )
             merged["user_key"] = args.user
         jb.update_journal(args.user, merged)
@@ -681,6 +691,49 @@ def main_cli(argv: list[str] | None = None) -> int:
         raise
 
 
+_DB_VALUES = "_db_values"
+
+
+def _db_values_seen(parser: argparse.ArgumentParser) -> list[object]:
+    """Every --db value parsed, across the top-level parser and all subparsers."""
+    found: list[object] = []
+    stack: list[argparse.Action] = list(parser._actions)
+    seen_parsers: set[int] = {id(parser)}
+    while stack:
+        action = stack.pop()
+        if isinstance(action, _CollectDb):
+            found.extend(action.seen)
+        choices = getattr(action, "choices", None)
+        if isinstance(choices, dict):
+            for sub_parser in choices.values():
+                if isinstance(sub_parser, argparse.ArgumentParser) and id(sub_parser) not in seen_parsers:
+                    seen_parsers.add(id(sub_parser))
+                    stack.extend(sub_parser._actions)
+    return found
+
+
+class _CollectDb(argparse.Action):
+    """Record every --db value so conflicting repeats can be rejected."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.seen = []
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        # Subparsers parse into their own namespace, so keep the record on the action.
+        seen = list(self.seen)
+        seen.append(values)
+        self.seen = seen
+        setattr(namespace, _DB_VALUES, seen)
+        setattr(namespace, self.dest, values)
+
+
 def _dispatch_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="gomjobbar",
@@ -689,6 +742,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--db",
         metavar="PATH",
+        action=_CollectDb,
         default=None,
         help=(
             "Journal database file for this run. May also go after the subcommand. "
@@ -701,6 +755,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         target.add_argument(
             "--db",
             metavar="PATH",
+            action=_CollectDb,
             default=argparse.SUPPRESS,
             help="Journal database file for this run. Overrides JOURNAL_DB_PATH.",
         )
@@ -801,6 +856,20 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     app_sub = p_app.add_subparsers(dest="applications_cmd", required=True)
     p_app_list = app_sub.add_parser("list", help="Print active applications (not dismissed)")
     p_app_list.add_argument("user", help="user key, same as journal")
+    p_app_list.add_argument(
+        "--closed",
+        action="store_true",
+        help=(
+            "Print only closed applications: stage rejected or withdrawn, or a rejected or "
+            "withdrawn outcome. Cannot be combined with --all."
+        ),
+    )
+    p_app_list.add_argument(
+        "--all",
+        dest="list_all",
+        action="store_true",
+        help="Print every application, including rows whose stage is rejected or withdrawn.",
+    )
     add_db_flag(p_app_list)
     p_app_track = app_sub.add_parser("track", help="Track a job URL on the journal. Does not submit.")
     p_app_track.add_argument("user", help="user key, same as journal")
@@ -1263,6 +1332,12 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     db_override = getattr(args, "db", None)
+    given = _db_values_seen(parser)
+    if len({str(value).strip() for value in given}) > 1:
+        shown = ", ".join(repr(str(value)) for value in given)
+        print(f"FAIL: --db was passed more than once with different paths ({shown}).")
+        print("Recovery: pass --db once, or repeat it with the same path. Nothing was written.")
+        return 1
     if db_override is not None:
         chosen = str(db_override).strip()
         if not chosen:
@@ -1273,6 +1348,15 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
         from . import config
 
         resolved = chosen if chosen == ":memory:" else str(Path(chosen).expanduser())
+        if resolved != ":memory:":
+            parent = Path(resolved).parent
+            if not parent.is_dir():
+                print(f"FAIL: the folder for --db {chosen} does not exist: {parent}")
+                print(
+                    "Recovery: create that folder, or pass --db with a path in an existing folder. "
+                    "Nothing was written."
+                )
+                return 1
         os.environ["JOURNAL_DB_PATH"] = resolved
         config.CONFIG["db_path"] = resolved
     jb = GomJobbar()
@@ -2319,7 +2403,8 @@ def _cmd_gate(jb: GomJobbar, args: argparse.Namespace) -> int:
                 print("Nothing was submitted.")
                 return 1
             if pack_path.exists() and not pack_path.is_file():
-                print(f"FAIL: {pack_path} is a directory, not a regular file.")
+                kind = "a directory" if pack_path.is_dir() else "not a regular file"
+                print(f"FAIL: {pack_path} is {kind}, not a regular file.")
                 print("Recovery: replace fill_pack.json with a regular file containing a JSON object.")
                 print("Nothing was submitted.")
                 return 1

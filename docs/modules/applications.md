@@ -16,7 +16,9 @@ Marking a row `submitted` records that you already applied. It stores `submitted
 
 A follow-up is due when the stage is `submitted`, `submitted_at` is set, `followed_up_at` is empty, and today's local date is on or after `follow_up_due`. Dismissed rows, rows that are not submitted, and rows already followed up are not due.
 
-A rejected or withdrawn application is never due. A row is closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` and carries an `outcome` whose `status` is `rejected` or `withdrawn` (case and surrounding spaces are ignored; a plain string `outcome` is read the same way). Other outcomes, such as `no_response`, leave the row due. A closed row with an unreadable `submitted_at` does not block the follow-up list. Closed rows still appear in `applications list`, but without `follow_up_due`. `stage` and `outcome` select a row by `--url` or by `--id`.
+A rejected or withdrawn application is never due. A row is closed when its stage is `rejected` or `withdrawn`, or when it stays `submitted` and carries an `outcome` whose `status` is `rejected` or `withdrawn` (case and surrounding spaces are ignored; a plain string `outcome` is read the same way). Other outcomes, such as `no_response`, leave the row due. A closed row with an unreadable `submitted_at` does not block the follow-up list. Submitted rows closed by a rejected or withdrawn outcome still appear in `applications list`, but without `follow_up_due`. Rows whose stage is `rejected` or `withdrawn` are hidden from the default list. `stage` and `outcome` select a row by `--url` or by `--id`.
+
+`applications list USER` by default shows rows in the tracked, filling, ready, or submitted stages. Rows whose stage is `rejected` or `withdrawn` are hidden, but submitted rows closed by a rejected or withdrawn outcome still appear, without `follow_up_due`. `--closed` shows only closed applications: rows whose stage is `rejected` or `withdrawn`, and rows closed by a rejected or withdrawn outcome. Each row prints its `id`, `stage`, and `outcome` when it has one. When there are no closed rows it prints `No closed applications.` `--all` shows the default rows plus rows whose stage is `rejected` or `withdrawn`. Dismissed rows are never listed. `--closed` and `--all` together exit non-zero with a recovery line and write nothing (B-0012).
 
 Nothing is submitted. No reminder is emailed. Career-ops is not the store for this list.
 
@@ -24,6 +26,8 @@ Nothing is submitted. No reminder is emailed. Career-ops is not the store for th
 
 ```bash
 gomjobbar applications list USER
+gomjobbar applications list USER --closed   # only closed applications
+gomjobbar applications list USER --all      # default rows plus rejected or withdrawn stages
 gomjobbar applications track USER --url https://jobs.example.test/1 --title "Staff role"
 gomjobbar applications stage USER --url https://jobs.example.test/1 --stage submitted
 gomjobbar applications follow-up USER
