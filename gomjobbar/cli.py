@@ -2313,6 +2313,16 @@ def _cmd_gate(jb: GomJobbar, args: argparse.Namespace) -> int:
         # Without --pack-id the on-disk pack is the age source. Do not fall back to the journal.
         if not pack_id:
             pack_path = art / "fill_pack.json"
+            if pack_path.is_symlink() and not pack_path.exists():
+                print(f"FAIL: {pack_path} is a dangling symlink, not a regular file.")
+                print("Recovery: replace fill_pack.json with a regular file containing a JSON object.")
+                print("Nothing was submitted.")
+                return 1
+            if pack_path.exists() and not pack_path.is_file():
+                print(f"FAIL: {pack_path} is a directory, not a regular file.")
+                print("Recovery: replace fill_pack.json with a regular file containing a JSON object.")
+                print("Nothing was submitted.")
+                return 1
             if pack_path.is_file():
                 try:
                     loaded = json.loads(pack_path.read_text(encoding="utf-8"))

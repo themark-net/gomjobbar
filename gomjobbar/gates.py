@@ -301,7 +301,16 @@ def load_eligibility(journal: dict[str, Any] | None) -> tuple[dict[str, Any], se
         raw_value = cfg.get(key)
         parsed = _parse_setting_int(raw_value)
         if parsed is None:
-            notes.append(f"{key}={raw_value!r} is not an integer; using default {default}")
+            shown = repr(raw_value)
+            if len(shown) > 100:
+                shown = shown[:100] + "..."
+            notes.append(f"{key}={shown} is not an integer; using default {default}")
+            cfg[key] = default
+        elif parsed < 0:
+            shown = repr(raw_value)
+            if len(shown) > 100:
+                shown = shown[:100] + "..."
+            notes.append(f"{key}={shown} is negative; using default {default}")
             cfg[key] = default
         else:
             cfg[key] = parsed
@@ -464,8 +473,38 @@ def parse_location_text(text: str) -> dict[str, Any]:
         re.search(r"(?i)\b(?:anywhere in (?:the )?(?:us|u\.s\.a?\.?|united states)|nationwide|all 50 states)\b", raw)
     )
     country = "US" if re.search(r"\b(?:us|u\.s\.a?\.?|usa|united states)\b", raw, re.IGNORECASE) else ""
-    if re.search(r"\bcanada\b", raw, re.IGNORECASE) and not country:
-        country = "Canada"
+    _foreign = (
+        (r"\bcanada\b", "Canada"),
+        (r"\b(?:united kingdom|great britain|england|scotland|wales)\b", "United Kingdom"),
+        (r"\b(?:uk|u\.k\.)\b", "United Kingdom"),
+        (r"\bemea\b", "EMEA"),
+        (r"\bapac\b", "APAC"),
+        (r"\blatam\b", "LATAM"),
+        (r"\bgermany\b", "Germany"),
+        (r"\baustralia\b", "Australia"),
+        (r"\bfrance\b", "France"),
+        (r"\bspain\b", "Spain"),
+        (r"\bitaly\b", "Italy"),
+        (r"\bnetherlands\b", "Netherlands"),
+        (r"\bireland\b", "Ireland"),
+        (r"\bsweden\b", "Sweden"),
+        (r"\bswitzerland\b", "Switzerland"),
+        (r"\bindia\b", "India"),
+        (r"\bmexico\b", "Mexico"),
+        (r"\bbrazil\b", "Brazil"),
+        (r"\bjapan\b", "Japan"),
+        (r"\bsingapore\b", "Singapore"),
+        (r"\bpoland\b", "Poland"),
+        (r"\bportugal\b", "Portugal"),
+        (r"\bnew zealand\b", "New Zealand"),
+        (r"\bphilippines\b", "Philippines"),
+        (r"\bsouth africa\b", "South Africa"),
+        (r"\b(?:europe|european union|eu)\b", "Europe"),
+    )
+    for _pattern, _name in _foreign:
+        if re.search(_pattern, raw, re.IGNORECASE):
+            country = _name
+            break
     if nationwide and not states:
         return _location("remote-us", [], raw, country or "US")
     if remote and states:
@@ -649,6 +688,46 @@ def normalize_company(name: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_US_COUNTRY_NAMES = frozenset({"us", "usa", "u.s.", "u.s.a.", "united states"})
+
+
+def _foreign_snippet_country(snippets: list[str]) -> str:
+    """Non-US country/region named by a snippet that does not also name the US."""
+    for snippet in snippets:
+        parsed = parse_location_text(snippet)
+        found = str(parsed.get("country") or "").strip()
+        if found and found.casefold() not in _US_COUNTRY_NAMES:
+            return found
+    return ""
+
+
+def _foreign_remote_check(
+    cfg: dict[str, Any],
+    explicit: set[str],
+    user_states: set[str],
+    country: str,
+    foreign: str,
+    raw: str,
+    parsed: dict[str, Any],
+) -> dict[str, Any]:
+    home_is_us = bool(user_states) or country.casefold() in _US_COUNTRY_NAMES
+    if home_is_us:
+        return _check(
+            "location",
+            "fail",
+            f"Posting is restricted to {foreign}, outside the US home country. Parsed: {raw!r}.",
+            parsed=parsed,
+        )
+    if not ("remote_ok" in explicit or user_states or country):
+        return _check(
+            "location",
+            "warn",
+            f"Posting is restricted to {foreign} and no location preference is configured. Parsed: {raw!r}.",
+            parsed=parsed,
+        )
+    return _check("location", "pass", f"Posting is restricted to {foreign}. Parsed: {raw!r}.", parsed=parsed)
+
+
 def _check_location(
     job: dict[str, Any],
     cfg: dict[str, Any],
@@ -665,7 +744,17 @@ def _check_location(
     if not country and user_states:
         country = "US"
     parsed = {"mode": mode, "states": states, "raw": raw, "country": resolved.get("country") or ""}
+    if _job_has_unreadable_structured_location(job):
+        return _check(
+            "location",
+            "fail",
+            "structured location could not be read; failing closed because the location constraint is unreadable.",
+            parsed=parsed,
+        )
     if mode == "unknown":
+        foreign = _foreign_snippet_country(location_snippets(job, html))
+        if foreign:
+            return _foreign_remote_check(cfg, explicit, user_states, country, foreign, raw or foreign, parsed)
         return _check("location", "skip", "no location constraint parsed", parsed=parsed)
     if mode == "remote-us":
         if _flag_false(cfg, explicit, "remote_ok"):
@@ -705,6 +794,26 @@ def _check_location(
     if mode == "remote-unspecified":
         if _flag_false(cfg, explicit, "remote_ok"):
             return _check("location", "fail", f"Posting is remote and remote_ok is false. Parsed: {raw!r}.", parsed=parsed)
+        resolved_country = str(resolved.get("country") or "").strip()
+        if not resolved_country or resolved_country.casefold() in _US_COUNTRY_NAMES:
+            resolved_country = _foreign_snippet_country([str(x) for x in resolved.get("snippets") or []])
+        _us_names = {"us", "usa", "u.s.", "u.s.a.", "united states"}
+        home_is_us = bool(user_states) or country.casefold() in _us_names
+        is_foreign = bool(resolved_country) and resolved_country.casefold() not in _us_names
+        if is_foreign and home_is_us:
+            return _check(
+                "location",
+                "fail",
+                f"Posting is remote restricted to {resolved_country} and home country is US. Parsed: {raw!r}.",
+                parsed=parsed,
+            )
+        if is_foreign and not ("remote_ok" in explicit or user_states or country):
+            return _check(
+                "location",
+                "warn",
+                f"Posting is remote restricted to {resolved_country} and no location preference configured. Parsed: {raw!r}.",
+                parsed=parsed,
+            )
         if "remote_ok" in explicit or user_states or country:
             return _check("location", "pass", f"Remote posting with no state list. Parsed: {raw!r}.", parsed=parsed)
         return _check("location", "skip", f"Remote posting and no location preference configured. Parsed: {raw!r}.", parsed=parsed)
@@ -1167,12 +1276,76 @@ def _ymd(month: int, day: int, year: int) -> date | None:
         return None
 
 
+def _structured_location_snippet(value: dict[str, Any]) -> str | None:
+    parts: list[str] = []
+    for nested_key in ("name", "address"):
+        nested = value.get(nested_key) if isinstance(value.get(nested_key), dict) else None
+        if nested:
+            inner = _structured_location_snippet(nested)
+            if inner:
+                parts.append(inner)
+    key_map = (
+        ("city", "addressLocality", "locality"),
+        ("state", "province", "addressRegion", "administrativeArea", "region"),
+        ("country", "addressCountry", "countryName"),
+    )
+    for keys in key_map:
+        for key in keys:
+            item = value.get(key)
+            if isinstance(item, str) and item.strip():
+                parts.append(item.strip())
+                break
+            if isinstance(item, dict):
+                inner = _structured_location_snippet(item)
+                if inner:
+                    parts.append(inner)
+                    break
+    if value.get("remote") is True or str(value.get("remote") or "").strip().casefold() in {"true", "yes", "remote"}:
+        parts.insert(0, "Remote")
+    if parts:
+        return ", ".join(parts)
+    return None
+
+
+def _has_unreadable_structured_location(value: Any) -> bool:
+    if isinstance(value, dict):
+        return _structured_location_snippet(value) is None
+    if isinstance(value, list):
+        return any(_has_unreadable_structured_location(item) for item in value)
+    return False
+
+
+def _job_has_unreadable_structured_location(job: dict[str, Any]) -> bool:
+    return any(
+        _has_unreadable_structured_location(job.get(key))
+        for key in ("location", "locations", "job_location")
+    )
+
+
 def _stringify_location(value: Any) -> list[str]:
     if isinstance(value, str) and value.strip():
         return [value.strip()]
+    if isinstance(value, dict):
+        snippet = _structured_location_snippet(value)
+        return [snippet] if snippet else []
     if isinstance(value, list):
-        parts = [str(item).strip() for item in value if str(item).strip()]
-        return [", ".join(parts)] if parts else []
+        # Plain strings keep the historical join ("Austin", "TX" -> "Austin, TX").
+        # Structured entries become their own snippets so each one is evaluated.
+        out: list[str] = []
+        plain: list[str] = []
+        for item in value:
+            if isinstance(item, (dict, list)):
+                if plain:
+                    out.append(", ".join(plain))
+                    plain = []
+                out.extend(_stringify_location(item))
+                continue
+            text = str(item).strip()
+            if text:
+                plain.append(text)
+        if plain:
+            out.append(", ".join(plain))
+        return out
     return []
 
 

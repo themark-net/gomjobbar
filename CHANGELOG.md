@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (gate hardening)
+
+### Fixed
+
+- Negative numeric eligibility settings (company_cap, company_window_days, posting_warn_days, posting_fail_days, pack_warn_days, pack_fail_days) are treated as malformed: the documented default is used and a setting_notes entry is added. 0 stays valid (B-0003).
+- Structured locations such as {"city": "Austin", "state": "TX"}, {"state": "CA"}, JSON-LD address objects, and lists containing dicts are read and evaluated by the location check. A structured location that cannot be read fails the location check instead of skipping it (B-0004).
+- Remote roles restricted to a non-US country or region (Remote - Canada, Remote (EMEA), Remote, United Kingdom, Remote - EU, Remote - India, and similar), and non-remote locations naming a non-US country (Canada, Toronto, Canada), fail the location check for a US home country. They warn when no location preference is configured. Remote, Remote (US), US Remote, Remote - WA, and Remote - US or Canada still pass (B-0005).
+- gate --artifacts fails closed when fill_pack.json is a directory or a dangling symlink instead of treating it as absent. Bad setting values echoed in setting_notes are truncated to 100 characters plus ... (B-0008).
+
+### Added
+
+- tests/test_gate_hardening.py covers the fixes above and checks that intake --track, tailor, prepare, and packs write block an ineligible posting and continue only with --override (B-0006).
+
 ## [Unreleased] (CLI ergonomics and null guards)
 
 ### Added
