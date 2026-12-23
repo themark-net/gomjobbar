@@ -108,7 +108,7 @@ def list_applications(journal: dict[str, Any] | None, *, view: str = "open") -> 
     for app in _apps(journal or {}):
         stage = str(app.get("stage") or "").strip().lower()
         if view == "closed":
-            keep = is_closed(app)
+            keep = stage != "dismissed" and is_closed(app)
         elif view == "all":
             keep = app.get("stage") in _ACTIVE or stage in CLOSED_STAGES
         else:

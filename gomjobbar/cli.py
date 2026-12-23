@@ -694,6 +694,14 @@ def main_cli(argv: list[str] | None = None) -> int:
 _DB_VALUES = "_db_values"
 
 
+def _normalize_db_compare_key(value: object) -> str:
+    """Canonical key for comparing repeated --db arguments."""
+    text = str(value).strip()
+    if not text or text == ":memory:":
+        return text
+    return str(Path(text).expanduser().resolve())
+
+
 def _db_values_seen(parser: argparse.ArgumentParser) -> list[object]:
     """Every --db value parsed, across the top-level parser and all subparsers."""
     found: list[object] = []
@@ -1333,7 +1341,7 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     db_override = getattr(args, "db", None)
     given = _db_values_seen(parser)
-    if len({str(value).strip() for value in given}) > 1:
+    if len({_normalize_db_compare_key(value) for value in given}) > 1:
         shown = ", ".join(repr(str(value)) for value in given)
         print(f"FAIL: --db was passed more than once with different paths ({shown}).")
         print("Recovery: pass --db once, or repeat it with the same path. Nothing was written.")
@@ -2403,8 +2411,10 @@ def _cmd_gate(jb: GomJobbar, args: argparse.Namespace) -> int:
                 print("Nothing was submitted.")
                 return 1
             if pack_path.exists() and not pack_path.is_file():
-                kind = "a directory" if pack_path.is_dir() else "not a regular file"
-                print(f"FAIL: {pack_path} is {kind}, not a regular file.")
+                if pack_path.is_dir():
+                    print(f"FAIL: {pack_path} is a directory, not a regular file.")
+                else:
+                    print(f"FAIL: {pack_path} is not a regular file.")
                 print("Recovery: replace fill_pack.json with a regular file containing a JSON object.")
                 print("Nothing was submitted.")
                 return 1

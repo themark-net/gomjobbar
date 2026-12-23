@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (CLI and closed-view follow-up polish)
+
+### Fixed
+
+- `applications list --closed` now excludes rows whose stage is `dismissed` even when they carry a `rejected` or `withdrawn` outcome (B-0016).
+- `gate --artifacts` no longer repeats "not a regular file" when `fill_pack.json` is a FIFO or other non-regular file (B-0017).
+- Duplicate `--db` checks now compare resolved paths (`expanduser().resolve()`), so equivalent paths such as `a.db` and `./a.db` are accepted while different resolved paths remain rejected (B-0019).
+
+### Added
+
+- Regression tests in `tests/test_slice8_closed_view_and_polish.py` covering dismissed rows in `--closed`, the non-repeated FIFO error message, same-position duplicate `--db` flags with different paths, and equivalent relative `--db` paths (B-0016, B-0017, B-0018, B-0019).
+
 ## [Unreleased] (closed applications view and polish)
 
 ### Added

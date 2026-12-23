@@ -387,8 +387,11 @@ def test_fill_pack_fifo(cli):
     os.mkfifo(artifacts / "fill_pack.json")
     proc = _gate_with_artifacts(cli, artifacts)
     assert proc.returncode == 1, out_of(proc)
-    assert "is not a regular file" in out_of(proc)
-    assert "is a directory" not in out_of(proc)
+    output = out_of(proc)
+    assert "is not a regular file." in output
+    assert "not a regular file, not a regular file" not in output
+    assert output.count("not a regular file") == 1
+    assert "is a directory" not in output
 
 
 def test_fill_pack_directory(cli):
@@ -436,4 +439,70 @@ def test_gate_seattle_location_passes_for_us_home(cli):
     _set_home_country_us(cli)
     job = json.dumps({"title": "x", "description": "y", "location": "Hybrid - Seattle, WA"})
     proc = cli.run("gate", USER, "--job", job)
+    assert proc.returncode == 0, out_of(proc)
+
+
+# ---------------------------------------------------------------------------
+# 8. Follow-up polish (B-0016, B-0018, B-0019)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("outcome_status", ["rejected", "withdrawn"])
+def test_closed_view_excludes_dismissed_rows_with_closed_outcome(cli, outcome_status):
+    """B-0016: dismissed rows are never listed, even when outcome is rejected/withdrawn."""
+    seed(
+        cli,
+        [
+            {
+                "id": "app_dismissed_closed",
+                "title": "Dismissed With Closed Outcome",
+                "stage": "dismissed",
+                "url": "https://example.com/jobs/dismissed-closed",
+                "outcome": {"status": outcome_status},
+            },
+            {
+                "id": "app_real_closed",
+                "title": "Real Closed Role",
+                "stage": "submitted",
+                "url": "https://example.com/jobs/real-closed",
+                "outcome": {"status": outcome_status},
+            },
+        ],
+    )
+    for extra in ([], ["--closed"], ["--all"]):
+        proc = cli.run("applications", "list", USER, *extra)
+        assert proc.returncode == 0, out_of(proc)
+        output = out_of(proc)
+        assert "Dismissed With Closed Outcome" not in output, f"flag={extra}: {output}"
+        assert "app_dismissed_closed" not in output, f"flag={extra}: {output}"
+        assert "Real Closed Role" in output, f"flag={extra}: {output}"
+
+
+def test_duplicate_db_different_paths_both_before_subcommand(cli):
+    """B-0018: two different --db flags both before the subcommand must fail closed."""
+    db_a = cli.root / "a.db"
+    db_b = cli.root / "b.db"
+    proc = cli.run("--db", str(db_a), "--db", str(db_b), "applications", "list", USER)
+    assert proc.returncode != 0, out_of(proc)
+    assert "different paths" in out_of(proc)
+    assert not db_a.exists()
+    assert not db_b.exists()
+
+
+def test_duplicate_db_different_paths_both_after_subcommand(cli):
+    """B-0018: two different --db flags both after the subcommand must fail closed."""
+    db_a = cli.root / "a.db"
+    db_b = cli.root / "b.db"
+    proc = cli.run("applications", "list", USER, "--db", str(db_a), "--db", str(db_b))
+    assert proc.returncode != 0, out_of(proc)
+    assert "different paths" in out_of(proc)
+    assert not db_a.exists()
+    assert not db_b.exists()
+
+
+def test_duplicate_db_equivalent_relative_paths_allowed(cli):
+    """B-0019: --db a.db and --db ./a.db resolve to the same file and are accepted."""
+    db_file = cli.root / "same.db"
+    ok(cli.run("--db", str(db_file), "journal", USER, "--set", "{}"))
+    proc = cli.run("--db", "same.db", "applications", "list", USER, "--db", "./same.db")
     assert proc.returncode == 0, out_of(proc)
