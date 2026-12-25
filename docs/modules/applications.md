@@ -30,6 +30,7 @@ gomjobbar applications list USER --closed   # only closed applications
 gomjobbar applications list USER --all      # default rows plus rejected or withdrawn stages
 gomjobbar applications track USER --url https://jobs.example.test/1 --title "Staff role"
 # If that URL is already a mailbox lead, track copies the lead company and description.
+# Lead matching ignores a trailing slash and scheme/host case. An explicit --company wins.
 gomjobbar applications stage USER --url https://jobs.example.test/1 --stage submitted
 gomjobbar applications follow-up USER
 gomjobbar applications follow-up USER --due

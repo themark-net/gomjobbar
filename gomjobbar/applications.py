@@ -489,14 +489,27 @@ def _find_in(apps: list[dict[str, Any]], url: str, *, allow_host: bool = False) 
     return None
 
 
+def _normalize_lead_url(url: str) -> str:
+    """Compare mailbox-lead URLs without trailing slash or scheme/host case."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if not parsed.scheme or not parsed.netloc:
+        return raw.rstrip("/").casefold()
+    path = parsed.path.rstrip("/")
+    query = f"?{parsed.query}" if parsed.query else ""
+    return f"{parsed.scheme.casefold()}://{parsed.netloc.casefold()}{path}{query}"
+
+
 def _lead_for_url(journal: dict[str, Any] | None, url: str) -> dict[str, Any] | None:
     """Mailbox lead whose url or source_url matches. Used to fill company on track."""
-    target = (url or "").strip()
+    target = _normalize_lead_url(url)
     if not target:
         return None
     for lead in list_job_leads(journal):
         for key in ("url", "source_url"):
-            if str(lead.get(key) or "").strip() == target:
+            if _normalize_lead_url(str(lead.get(key) or "")) == target:
                 return lead
     return None
 

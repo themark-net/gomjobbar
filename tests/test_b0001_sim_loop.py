@@ -133,6 +133,210 @@ def test_applications_track_copies_company_from_mailbox_lead(tmp_path: Path, mon
     assert "Northwind Labs" in cap["detail"]
 
 
+def _review_flags(tmp_path: Path, journal: dict, job: dict, *, cv: str, letter: str) -> set[str]:
+    art = tmp_path / "art"
+    art.mkdir(exist_ok=True)
+    (art / "tailored_resume.md").write_text(cv, encoding="utf-8")
+    (art / "cover_letter.md").write_text(letter, encoding="utf-8")
+    report = review_artifacts(art, job=job, journal=journal, heuristic=True)
+    assert report["submitted"] is False
+    return {str(edit.get("old_string") or "") for edit in report.get("edits") or []}
+
+
+def _candidate_journal() -> dict:
+    journal = load_journal_fixture()
+    journal["job_leads"] = list(journal.get("job_leads") or []) + [
+        {
+            "title": "Staff Platform Engineer",
+            "company": "Zeta Posting",
+            "url": "https://example.net/jobs/zeta",
+            "source_url": "https://example.net/jobs/zeta",
+            "description": (
+                "Zeta Posting ran 777 clusters, cut cost 63%, grew 73%, saved $4.6M, "
+                "and served 880 tenants."
+            ),
+            "caught_ts": "2026-09-10T08:15:00+00:00",
+        }
+    ]
+    journal["applications"] = [
+        {
+            "id": "app_sim_1",
+            "url": "https://example.com/jobs/sim-platform-001",
+            "company": "Example Corp",
+            "description": "Improved reliability 64% after the last release.",
+            "stage": "tracked",
+        }
+    ]
+    journal["raw_catches"] = list(journal.get("raw_catches") or [])
+    return journal
+
+
+def test_heuristic_review_flags_lead_application_and_timestamp_numbers(tmp_path: Path, monkeypatch) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    cv = (
+        "# Alex Example\n\n"
+        "Ran 777 clusters and cut cost 63%.\n"
+        "Grew throughput 73% and saved $4.6M across 880 tenants.\n"
+        "Improved reliability 64%.\n"
+        "Brought 15 years of platform work in 2026.\n"
+    )
+    flagged = _review_flags(tmp_path, journal, job, cv=cv, letter="Hello.\n")
+    for token in ("777", "63%", "73%", "4.6", "880", "64%", "15", "2026"):
+        assert token in flagged, (token, flagged)
+
+
+def test_heuristic_review_flags_unit_mismatch_on_role_dates_and_skill_years(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    dates = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\n### Senior Platform Engineer · Acme Labs (2021-01 – present)\n",
+        letter="Hello.\n",
+    )
+    assert "2021" not in dates, dates
+    percent = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nImproved deploy speed 2021%.\n",
+        letter="Hello.\n",
+    )
+    assert "2021%" in percent, percent
+    currency = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nHeld a $2021 budget.\n",
+        letter="Hello.\n",
+    )
+    assert "2021" in currency, currency
+    multiplier = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nCut pages 8x.\n",
+        letter="Hello.\n",
+    )
+    assert "8" in multiplier, multiplier
+
+
+def test_heuristic_review_flags_prior_employment_at_posting_or_lead_company(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    lead_only = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I worked at Zeta Posting.\n",
+    )
+    assert "Zeta Posting" in lead_only, lead_only
+    prior_posting = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I previously worked at Example Corp for three years.\n",
+    )
+    assert "Example Corp" in prior_posting, prior_posting
+    target = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I am applying for the Senior Infrastructure Engineer role at Example Corp.\n",
+    )
+    assert "Example Corp" not in target, target
+
+
+def test_heuristic_review_does_not_ground_employer_substrings(tmp_path: Path, monkeypatch) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    flagged = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv=(
+            "# Candidate\n\n"
+            "Shipped a queue at Example.\n"
+            "Shipped a queue at Labs.\n"
+            "Shipped a queue at Contoso.\n"
+            "Shipped a queue at Research.\n"
+        ),
+        letter="Hello.\n",
+    )
+    for name in ("Example", "Labs", "Contoso", "Research"):
+        assert name in flagged, (name, flagged)
+
+
+def test_heuristic_review_flags_newline_employer_and_stops_same_line_sentence(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    flagged = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I shipped the queue at\nInvented Robotics.\n",
+    )
+    assert "Invented Robotics" in flagged, flagged
+    same_line = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I am writing about Staff Platform Engineer at Example Corp. The lines below stay local.\n",
+    )
+    assert "Example Corp.\nThe" not in same_line
+    assert "Example Corp. The" not in same_line
+    assert not any("The" == name or name.endswith(" The") for name in same_line), same_line
+
+
+def test_track_job_normalizes_url_and_keeps_explicit_company_and_backfills_description(
+    tmp_path: Path,
+) -> None:
+    db = ExperienceJournalDB(str(tmp_path / "journal.db"))
+    db.insert_or_update(
+        "sim",
+        {
+            "job_leads": [
+                {
+                    "source_url": "https://example.com/jobs/sim-platform-001/",
+                    "url": "https://example.com/jobs/sim-platform-001/",
+                    "title": "Staff Platform Engineer",
+                    "company": "Example Corp",
+                    "description": "Build Kubernetes platforms for Example Corp.",
+                }
+            ]
+        },
+    )
+    tracked = track_job(
+        db,
+        "sim",
+        url="HTTPS://Example.COM/jobs/sim-platform-001",
+        title="Staff Platform Engineer",
+        company="Other Org",
+    )
+    assert tracked["ok"] is True
+    stored = (db.get("sim") or {}).get("applications") or []
+    assert stored[0]["company"] == "Other Org"
+    assert stored[0]["description"] == "Build Kubernetes platforms for Example Corp."
+
+
 def test_track_job_keeps_an_explicit_company(tmp_path: Path) -> None:
     db = ExperienceJournalDB(str(tmp_path / "journal.db"))
     db.insert_or_update(

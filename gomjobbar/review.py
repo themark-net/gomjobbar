@@ -31,9 +31,43 @@ _DATE = re.compile(
     r"\.?\s+(?:19|20)\d{2}\b",
     re.I,
 )
-_AT_EMPLOYER = re.compile(r"\bat[ \t]+([A-Z][A-Za-z0-9&'.-]+(?:[ \t]+[A-Z][A-Za-z0-9&'.-]+)*)")
+_EMPLOYER_TOKEN = r"[A-Z](?:[A-Za-z0-9&'-]|\.(?=[A-Za-z0-9]))*"
+_AT_EMPLOYER = re.compile(
+    rf"\bat(?:[ \t]+|\r?\n+)({_EMPLOYER_TOKEN}(?:[ \t]+{_EMPLOYER_TOKEN})*)"
+)
+_PRIOR_EMPLOYMENT = re.compile(
+    r"(?:worked|work|previously|prior|experience|employed|tenure|years)\s+(?:at|with)\s*$",
+    re.I,
+)
+_TARGET_APPLICATION = re.compile(
+    r"(?:role|position|opportunity|opening|job|applying|application|join|writing about)\b",
+    re.I,
+)
 _REASONS = {"grounding", "targeting", "style"}
 _DRAFT_FILES = ("tailored_resume.md", "cover_letter.md")
+_EVIDENCE_ROLE_KEYS = (
+    "title",
+    "company",
+    "location",
+    "start_date",
+    "end_date",
+    "description",
+    "achievements",
+    "skills",
+)
+_EVIDENCE_SKILL_KEYS = ("name", "years_used", "aliases", "evidence", "category", "proficiency")
+_EVIDENCE_EDU_KEYS = ("institution", "degree", "field", "start_date", "end_date", "location")
+_EVIDENCE_PROJECT_KEYS = (
+    "name",
+    "title",
+    "company",
+    "organization",
+    "description",
+    "achievements",
+    "skills",
+    "start_date",
+    "end_date",
+)
 
 
 def _review_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) -> dict[str, Any]:
@@ -43,19 +77,87 @@ def _review_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) 
     return draft_context(journal, job)
 
 
-def _all_journal_text(journal: dict[str, Any] | None) -> str:
-    """Local grounding only. Never send this blob to a model."""
-    return json.dumps(journal or {}, ensure_ascii=False, sort_keys=True)
+def _flatten_evidence(value: Any) -> list[str]:
+    if value is None or value is False:
+        return []
+    if isinstance(value, dict):
+        parts: list[str] = []
+        for item in value.values():
+            parts.extend(_flatten_evidence(item))
+        return parts
+    if isinstance(value, (list, tuple)):
+        parts = []
+        for item in value:
+            parts.extend(_flatten_evidence(item))
+        return parts
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def _candidate_evidence_text(journal: dict[str, Any] | None) -> str:
+    """Candidate facts only. Mailbox leads, catches, applications, and timestamps stay out."""
+    journal = journal or {}
+    parts: list[str] = []
+    for row in journal.get("experiences") or []:
+        if isinstance(row, dict):
+            for key in _EVIDENCE_ROLE_KEYS:
+                parts.extend(_flatten_evidence(row.get(key)))
+        elif row:
+            parts.append(str(row))
+    for row in journal.get("skills") or []:
+        if isinstance(row, dict):
+            for key in _EVIDENCE_SKILL_KEYS:
+                parts.extend(_flatten_evidence(row.get(key)))
+        elif row:
+            parts.append(str(row))
+    for row in journal.get("education") or []:
+        if isinstance(row, dict):
+            for key in _EVIDENCE_EDU_KEYS:
+                parts.extend(_flatten_evidence(row.get(key)))
+        elif row:
+            parts.append(str(row))
+    for row in journal.get("projects") or []:
+        if isinstance(row, dict):
+            for key in _EVIDENCE_PROJECT_KEYS:
+                parts.extend(_flatten_evidence(row.get(key)))
+        elif row:
+            parts.append(str(row))
+    return "\n".join(parts)
 
 
 def _journal_text(journal: dict[str, Any] | None, job: dict[str, Any] | None = None) -> str:
     return _review_context(journal, job)["text"]
 
 
+def _number_unit(text: str, start: int, end: int, token: str) -> str:
+    if token.endswith("%"):
+        return "percent"
+    before = text[start - 1] if start > 0 else ""
+    after = text[end] if end < len(text) else ""
+    if before in "$€£":
+        return "currency"
+    if after in "xX×":
+        return "multiplier"
+    return "bare"
+
+
+def _iter_number_claims(text: str) -> list[tuple[str, str, str]]:
+    claims: list[tuple[str, str, str]] = []
+    raw = text or ""
+    for match in _NUM.finditer(raw):
+        token = match.group(0)
+        claims.append((token, token.rstrip("%"), _number_unit(raw, match.start(), match.end(), token)))
+    return claims
+
+
 def _known_numbers(journal_text: str) -> set[str]:
     found = set(_NUM.findall(journal_text))
     found.update(token.rstrip("%") for token in list(found))
     return found
+
+
+def _known_number_claims(journal_text: str) -> set[tuple[str, str]]:
+    return {(number, unit) for _token, number, unit in _iter_number_claims(journal_text)}
 
 
 def _unsupported_number(text: str, known: set[str]) -> str:
@@ -70,10 +172,47 @@ def _employer_name(raw: str) -> str:
     return (raw or "").strip().rstrip(".,;:")
 
 
-def _known_employer_blob(journal: dict[str, Any] | None, job: dict[str, Any] | None) -> str:
-    """Journal text plus the posting company. Local grounding only."""
-    parts = [_all_journal_text(journal), str((job or {}).get("company") or "")]
-    return "\n".join(part for part in parts if part)
+def _candidate_employers(journal: dict[str, Any] | None) -> set[str]:
+    names: set[str] = set()
+    journal = journal or {}
+    for key in ("experiences", "projects"):
+        for row in journal.get(key) or []:
+            if not isinstance(row, dict):
+                continue
+            for field in ("company", "organization", "employer"):
+                name = _employer_name(str(row.get(field) or ""))
+                if name:
+                    names.add(name.casefold())
+    return names
+
+
+def _posting_company_is_target(text: str, match: re.Match[str], job: dict[str, Any] | None) -> bool:
+    """Exempt the posting company only for target-application phrasing."""
+    company = _employer_name(str((job or {}).get("company") or ""))
+    captured = _employer_name(match.group(1))
+    if not company or captured.casefold() != company.casefold():
+        return False
+    prefix = (text or "")[max(0, match.start() - 100) : match.start()]
+    if _PRIOR_EMPLOYMENT.search(prefix):
+        return False
+    window = (text or "")[max(0, match.start() - 100) : match.end()]
+    title = str((job or {}).get("title") or "").strip()
+    if title and title.casefold() in window.casefold():
+        return True
+    return bool(_TARGET_APPLICATION.search(window))
+
+
+def _employer_is_grounded(
+    name: str,
+    *,
+    text: str,
+    match: re.Match[str],
+    journal: dict[str, Any] | None,
+    job: dict[str, Any] | None,
+) -> bool:
+    if name.casefold() in _candidate_employers(journal):
+        return True
+    return _posting_company_is_target(text, match, job)
 
 
 def _heuristic_parts(
@@ -83,18 +222,17 @@ def _heuristic_parts(
     job: dict[str, Any] | None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Flag unsupported numbers and employers. Never proposes replacement text."""
-    # Dates live on the journal role, not in the matching-role prompt blob.
-    known = _known_numbers(_all_journal_text(journal))
-    blob = _known_employer_blob(journal, job)
+    evidence = _candidate_evidence_text(journal)
+    known_claims = _known_number_claims(evidence)
     skill_blob = _journal_text(journal, job)
     edits: list[dict[str, Any]] = []
     seen: set[str] = set()
     for filename, text in (("tailored_resume.md", cv), ("cover_letter.md", letter)):
-        for token in _NUM.findall(text or ""):
-            if token in known or token.rstrip("%") in known or token in seen:
+        for token, number, unit in _iter_number_claims(text or ""):
+            if (number, unit) in known_claims or token in seen:
                 continue
             seen.add(token)
-            if text.count(token) != 1:
+            if (text or "").count(token) != 1:
                 continue
             edits.append(
                 {
@@ -107,11 +245,13 @@ def _heuristic_parts(
             )
         for match in _AT_EMPLOYER.finditer(text or ""):
             name = _employer_name(match.group(1))
-            key = name.lower()
-            if not name or key in blob.lower() or key in seen:
+            key = name.casefold()
+            if not name or key in seen:
+                continue
+            if _employer_is_grounded(name, text=text or "", match=match, journal=journal, job=job):
                 continue
             seen.add(key)
-            if text.count(name) != 1:
+            if (text or "").count(name) != 1:
                 continue
             edits.append(
                 {
@@ -162,7 +302,9 @@ def _fact_tokens(text: str) -> list[str]:
 
 
 def _in_journal_number(token: str, known: set[str]) -> bool:
-    return token in known or token.rstrip("%") in known
+    if token.endswith("%"):
+        return token in known
+    return token in known
 
 
 def _journal_has_fact(token: str, known: set[str], blob: str) -> bool:
@@ -173,7 +315,13 @@ def _journal_has_fact(token: str, known: set[str], blob: str) -> bool:
     return token.lower() in blob.lower()
 
 
-def _fact_change_reason(old: str, new: str, known: set[str], blob: str) -> str:
+def _fact_change_reason(
+    old: str,
+    new: str,
+    known: set[str],
+    blob: str,
+    employers: set[str] | None = None,
+) -> str:
     """Reject an edit that adds or alters a number, date, percentage, or employer."""
     old_nums = _fact_tokens(old)
     new_nums = _fact_tokens(new)
@@ -189,7 +337,7 @@ def _fact_change_reason(old: str, new: str, known: set[str], blob: str) -> str:
         if _journal_has_fact(token, known, blob):
             continue
         return f"new text introduces {token}, which is absent from the journal"
-    blob_l = blob.lower()
+    known_employers = employers if employers is not None else set()
     old_emps = [_employer_name(match.group(1)) for match in _AT_EMPLOYER.finditer(old or "")]
     new_emps = [_employer_name(match.group(1)) for match in _AT_EMPLOYER.finditer(new or "")]
     remaining_emps = list(new_emps)
@@ -197,11 +345,11 @@ def _fact_change_reason(old: str, new: str, known: set[str], blob: str) -> str:
         if name in remaining_emps:
             remaining_emps.remove(name)
             continue
-        if name.lower() in blob_l:
+        if name.casefold() in known_employers:
             return f"edit alters {name}"
         return f"edit alters {name}, which is absent from the journal"
     for name in remaining_emps:
-        if name.lower() not in blob_l:
+        if name.casefold() not in known_employers:
             return f"new text introduces {name}, which is absent from the journal"
     return ""
 
@@ -236,7 +384,7 @@ def apply_edits(
     journal: dict[str, Any] | None,
 ) -> tuple[dict[str, str], list[dict[str, str]], list[dict[str, Any]]]:
     """Apply Part A only when the span matches once and facts stay journal-grounded."""
-    blob = _all_journal_text(journal)
+    blob = _candidate_evidence_text(journal)
     known = _known_numbers(blob)
     skipped: list[dict[str, str]] = []
     applied: list[dict[str, Any]] = []
@@ -258,7 +406,7 @@ def apply_edits(
             why = f"ambiguous: {count} matches" if count > 1 else "not found"
             skipped.append({"file": filename, "old_string": old, "reason": why})
             continue
-        blocked = _fact_change_reason(old, new, known, blob)
+        blocked = _fact_change_reason(old, new, known, blob, _candidate_employers(journal))
         if blocked:
             skipped.append({"file": filename, "old_string": old, "reason": blocked})
             continue
