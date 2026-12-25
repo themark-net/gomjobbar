@@ -53,7 +53,7 @@ def test_heuristic_review_keeps_journal_role_dates(tmp_path: Path, monkeypatch) 
         encoding="utf-8",
     )
     (art / "cover_letter.md").write_text(
-        "Hello,\n\nI am Alex Example. I am writing about Staff Platform Engineer at Example Corp.\n"
+        "Hello,\n\nI am Alex Example. I am applying for the Staff Platform Engineer role at Example Corp.\n"
         "The lines below are copied from journal roles that match this posting.\n",
         encoding="utf-8",
     )
@@ -80,7 +80,7 @@ def test_heuristic_review_stops_employer_at_sentence_end(tmp_path: Path, monkeyp
         encoding="utf-8",
     )
     (art / "cover_letter.md").write_text(
-        "I am writing about Staff Platform Engineer at Example Corp.\n"
+        "I am applying for the Staff Platform Engineer role at Example Corp.\n"
         "The lines below are copied from journal roles that match this posting.\n",
         encoding="utf-8",
     )
@@ -259,6 +259,84 @@ def test_heuristic_review_flags_prior_employment_at_posting_or_lead_company(
     assert "Example Corp" not in target, target
 
 
+_PRIOR_POSTING_CLAIMS = (
+    "I worked as Staff Platform Engineer at Example Corp for three years.",
+    "I was a Staff Platform Engineer at Example Corp.",
+    "In my previous role at Example Corp, I led the platform team.",
+    "I held a position at Example Corp from 2019 to 2022.",
+    "Former Staff Platform Engineer at Example Corp.",
+    "Ex-Staff Platform Engineer at Example Corp, I built CI/CD.",
+    "While serving as Staff Platform Engineer at Example Corp, I led CI/CD.",
+    "Staff Platform Engineer at Example Corp, 2019-2022",
+)
+
+
+def test_heuristic_review_flags_residual_prior_employment_at_posting_company(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    for claim in _PRIOR_POSTING_CLAIMS:
+        flagged = _review_flags(
+            tmp_path,
+            journal,
+            job,
+            cv="# Alex Example\n\nPython at Acme Labs.\n",
+            letter=claim + "\n",
+        )
+        assert "Example Corp" in flagged, (claim, flagged)
+    applying = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I am applying for the Staff Platform Engineer role at Example Corp.\n",
+    )
+    assert "Example Corp" not in applying, applying
+    considering = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="Thank you for considering me for the position at Example Corp.\n",
+    )
+    assert "Example Corp" not in considering, considering
+
+
+def test_prior_employment_cues_defeat_target_application_exemption(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    letter = (
+        "I am applying for the Staff Platform Engineer role at Example Corp, "
+        "where I previously worked for three years.\n"
+    )
+    flagged = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter=letter,
+    )
+    assert "Example Corp" in flagged, flagged
+    import re
+
+    from gomjobbar import review as review_mod
+
+    monkeypatch.setattr(review_mod, "_PRIOR_EMPLOYMENT", re.compile(r"(?!x)x"))
+    unflagged = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter=letter,
+    )
+    assert "Example Corp" not in unflagged, unflagged
+
+
 def test_heuristic_review_does_not_ground_employer_substrings(tmp_path: Path, monkeypatch) -> None:
     _offline(monkeypatch)
     journal = _candidate_journal()
@@ -294,12 +372,20 @@ def test_heuristic_review_flags_newline_employer_and_stops_same_line_sentence(
         letter="I shipped the queue at\nInvented Robotics.\n",
     )
     assert "Invented Robotics" in flagged, flagged
+    spaced = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I shipped the queue at \nInvented Robotics.\n",
+    )
+    assert "Invented Robotics" in spaced, spaced
     same_line = _review_flags(
         tmp_path,
         journal,
         job,
         cv="# Alex Example\n\nPython at Acme Labs.\n",
-        letter="I am writing about Staff Platform Engineer at Example Corp. The lines below stay local.\n",
+        letter="I am applying for the Staff Platform Engineer role at Example Corp. The lines below stay local.\n",
     )
     assert "Example Corp.\nThe" not in same_line
     assert "Example Corp. The" not in same_line

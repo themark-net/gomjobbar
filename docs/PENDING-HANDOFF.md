@@ -11,7 +11,7 @@
 - Version: 0.2.0 (`pyproject.toml`). The README lists the shipped features and the backlog is in `docs/TODO.md`.
 - This repository holds the tool, docs, and synthetic fixtures only. User data (journal database, capture files, drafts, application rows, `.env`) lives outside the repository in the folder named by `GOMJOBBAR_DATA_DIR`, or `${XDG_DATA_HOME:-$HOME/.local/share}/gomjobbar` when it is unset. `JOURNAL_DB_PATH` still wins for the database file, and `--db PATH` overrides both for one run. Keep personal data out of git. The root `experience/` folder is gitignored.
 - The tool never submits an application (Decision 0006). The person reviews every draft and submits it.
-- Checks on this B-0001 branch: `./scripts/ci-local.sh` passes (ruff clean, pyright 0 errors, 1,735 pytest passing, 2 skipped, secret scan clean). The walk used synthetic data only and did not submit.
+- Checks on this B-0001 branch: `./scripts/ci-local.sh` passes (ruff clean, pyright 0 errors, 1,737 pytest passing, 2 skipped, secret scan clean). The walk used synthetic data only and did not submit.
 
 ## What is on `main`
 

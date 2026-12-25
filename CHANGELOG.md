@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Heuristic review no longer flags journal role dates such as `2021-01` as unsupported numbers. Grounding reads those dates from candidate evidence only: roles, role dates, achievements, skills, projects, and education. Mailbox leads, raw catches, application rows, and timestamps are not evidence. A bare date or skill year does not ground `2021%`, `$2021`, or `8x`.
-- Heuristic review stops an employer match at the end of the sentence, including a same-line `at Example Corp. The ...`. A newline between `at` and the company still flags an unknown employer. Employer names must equal a journal role company. The posting company is exempt only for target-application phrasing, not for prior-employment claims.
+- Heuristic review stops an employer match at the end of the sentence, including a same-line `at Example Corp. The ...`. A newline between `at` and the company, including a space before the newline, still flags an unknown employer. Employer names must equal a journal role company. The posting company is exempt only for explicit target-application phrasing. A nearby job title is not enough, and past-tense or tenure cues always defeat the exemption.
 - `applications track` copies company, title, and description from a matching mailbox lead when those fields were not passed, so the company-cap gate can count the row. Lead URL matching ignores a trailing slash and scheme/host case. An explicit company wins.
 
 ### Changed

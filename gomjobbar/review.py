@@ -33,15 +33,31 @@ _DATE = re.compile(
 )
 _EMPLOYER_TOKEN = r"[A-Z](?:[A-Za-z0-9&'-]|\.(?=[A-Za-z0-9]))*"
 _AT_EMPLOYER = re.compile(
-    rf"\bat(?:[ \t]+|\r?\n+)({_EMPLOYER_TOKEN}(?:[ \t]+{_EMPLOYER_TOKEN})*)"
+    rf"\bat(?:[ \t]+|[ \t]*\r?\n+[ \t]*)({_EMPLOYER_TOKEN}(?:[ \t]+{_EMPLOYER_TOKEN})*)"
 )
 _PRIOR_EMPLOYMENT = re.compile(
-    r"(?:worked|work|previously|prior|experience|employed|tenure|years)\s+(?:at|with)\s*$",
+    r"(?:"
+    r"worked\s+as|worked\s+at|was\s+a|previous|previously|prior|"
+    r"former|\bex-|while\s+serving|held\s+a|"
+    r"for\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+years|"
+    r"from\s+20\d{2}|"
+    r"20\d{2}\s*[-–]\s*20\d{2}|"
+    r"20\d{2}\s+to\s+20\d{2}"
+    r")",
     re.I,
 )
 _TARGET_APPLICATION = re.compile(
-    r"(?:role|position|opportunity|opening|job|applying|application|join|writing about)\b",
-    re.I,
+    r"(?:"
+    r"appl(?:y|ying)\s+for\b|"
+    r"interested\s+in\b|"
+    r"excited\s+about\b|"
+    r"considering\s+me\s+for\b|"
+    r"regarding\s+the\s+(?:role|position|opening)\b|"
+    r"for\s+the\s+.{0,80}(?:role|position|opening|opportunity)\s+at\b|"
+    r"opportunity\s+at\b|"
+    r"\bjoin\b"
+    r")",
+    re.I | re.S,
 )
 _REASONS = {"grounding", "targeting", "style"}
 _DRAFT_FILES = ("tailored_resume.md", "cover_letter.md")
@@ -186,19 +202,31 @@ def _candidate_employers(journal: dict[str, Any] | None) -> set[str]:
     return names
 
 
+def _clause_window(text: str, match: re.Match[str]) -> str:
+    """Sentence or clause around an employer match, including 'at' and the company."""
+    raw = text or ""
+    start = 0
+    for index in range(match.start() - 1, -1, -1):
+        if raw[index] in ".!?\n":
+            start = index + 1
+            break
+    end = len(raw)
+    for index in range(match.end(), len(raw)):
+        if raw[index] in ".!?\n":
+            end = index
+            break
+    return raw[start:end]
+
+
 def _posting_company_is_target(text: str, match: re.Match[str], job: dict[str, Any] | None) -> bool:
     """Exempt the posting company only for target-application phrasing."""
     company = _employer_name(str((job or {}).get("company") or ""))
     captured = _employer_name(match.group(1))
     if not company or captured.casefold() != company.casefold():
         return False
-    prefix = (text or "")[max(0, match.start() - 100) : match.start()]
-    if _PRIOR_EMPLOYMENT.search(prefix):
+    window = _clause_window(text, match)
+    if _PRIOR_EMPLOYMENT.search(window):
         return False
-    window = (text or "")[max(0, match.start() - 100) : match.end()]
-    title = str((job or {}).get("title") or "").strip()
-    if title and title.casefold() in window.casefold():
-        return True
     return bool(_TARGET_APPLICATION.search(window))
 
 
