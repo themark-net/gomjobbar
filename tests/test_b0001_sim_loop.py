@@ -302,6 +302,55 @@ def test_heuristic_review_flags_residual_prior_employment_at_posting_company(
         letter="Thank you for considering me for the position at Example Corp.\n",
     )
     assert "Example Corp" not in considering, considering
+    applying_to = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Alex Example\n\nPython at Acme Labs.\n",
+        letter="I am applying to the position at Example Corp.\n",
+    )
+    assert "Example Corp" not in applying_to, applying_to
+    for claim in (
+        "I was Staff Platform Engineer at Example Corp.",
+        "The role at Example Corp is the next step.",
+        "This position at Example Corp is open.",
+    ):
+        flagged = _review_flags(
+            tmp_path,
+            journal,
+            job,
+            cv="# Alex Example\n\nPython at Acme Labs.\n",
+            letter=claim + "\n",
+        )
+        assert "Example Corp" in flagged, (claim, flagged)
+
+
+def test_heuristic_review_flags_repeated_posting_or_invented_employer(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _offline(monkeypatch)
+    journal = _candidate_journal()
+    job = load_roles()[0]
+    for letter in (
+        "I am excited about the role at Example Corp. I was a Staff Platform Engineer at Example Corp.\n",
+        "I am excited about applying to the Staff Platform Engineer role at Example Corp, where I previously worked at Example Corp.\n",
+    ):
+        flagged = _review_flags(
+            tmp_path,
+            journal,
+            job,
+            cv="# Alex Example\n\nPython at Acme Labs.\n",
+            letter=letter,
+        )
+        assert "Example Corp" in flagged, (letter, flagged)
+    invented = _review_flags(
+        tmp_path,
+        journal,
+        job,
+        cv="# Candidate\n\nPython at Acme Labs.\n",
+        letter="I shipped the queue at Invented Robotics. I later worked at Invented Robotics.\n",
+    )
+    assert "Invented Robotics" in invented, invented
 
 
 def test_prior_employment_cues_defeat_target_application_exemption(

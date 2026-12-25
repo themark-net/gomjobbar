@@ -48,7 +48,7 @@ _PRIOR_EMPLOYMENT = re.compile(
 )
 _TARGET_APPLICATION = re.compile(
     r"(?:"
-    r"appl(?:y|ying)\s+for\b|"
+    r"appl(?:y|ying)\s+(?:for|to)\b|"
     r"interested\s+in\b|"
     r"excited\s+about\b|"
     r"considering\s+me\s+for\b|"
@@ -271,16 +271,15 @@ def _heuristic_parts(
                     "applied": False,
                 }
             )
+        flagged_employers: set[str] = set()
         for match in _AT_EMPLOYER.finditer(text or ""):
             name = _employer_name(match.group(1))
             key = name.casefold()
-            if not name or key in seen:
+            if not name or key in flagged_employers:
                 continue
             if _employer_is_grounded(name, text=text or "", match=match, journal=journal, job=job):
                 continue
-            seen.add(key)
-            if (text or "").count(name) != 1:
-                continue
+            flagged_employers.add(key)
             edits.append(
                 {
                     "file": filename,
