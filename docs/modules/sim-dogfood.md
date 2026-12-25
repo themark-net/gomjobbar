@@ -29,7 +29,7 @@ JOURNAL_DB_PATH=./artifacts/sim-dogfood/journal.db ./run.sh   # UI user key: sim
 | refused operator DB / user `default` | safety guard | default path + `sim`, or `--force` |
 | already seeded | idempotent skip | `--force` to replace |
 | Jobs empty in UI | wrong DB or user key | `JOURNAL_DB_PATH` + Setup user `sim` |
-| job load FAIL fetch | dummy URLs | expected; stored fields are Fit-ready |
+| job load uses stored fields | sim leads already have a Fit-ready description | expected; `--no-fetch` skips HTTP |
 
 ## Configuration / variables
 

@@ -3,7 +3,7 @@
 **Purpose:** Single actionable backlog for humans and agents.  
 **Sources:** `docs/OPEN_QUESTIONS.md`, `docs/ARCHITECTURE.md`, code comments, CI/ops notes.  
 **Architecture *why*:** `docs/DECISIONS.md` (index: `docs/adr/README.md`).  
-**Last refreshed:** 2026-12-23 (`main` at `bec373b`, after the Decision 0033 eligibility gates, fresh-user onboarding and packaging, and CLI/application list view commits).
+**Last refreshed:** 2026-12-25 (B-0001 sim-dogfood walk on synthetic Alex Example data; `main` started at `d766127`).
 
 **Release state:** The public repository was published on 2026-12-18 as Apache 2.0 with fresh history (`e36018e`, "Initial public release (Apache 2.0)"; see `LICENSE` and `NOTICE`). Earlier development branches, pull requests, and issue numbers are not part of this repository, so older rows below that cite them are kept for orientation only. The package version is 0.2.0 (`pyproject.toml`). The next milestone is v1.0.0: use the shipped loop for real application packages and fix the breaks that show up, one at a time (Decision 0031; see `docs/PENDING-HANDOFF.md`).
 
@@ -40,7 +40,7 @@ One item at a time. Each item lands with behavior tests and `./scripts/ci-local.
 
 | ID | Status | Item | Done means |
 |----|--------|------|------------|
-| B-0001 | open | Exercise the shipped loop end to end on synthetic data (`./scripts/seed-sim-dogfood.sh`, `docs/ops/sim-dogfood-checklist.md`) and fix breaks one at a time | Each break found has a fix and a regression test |
+| B-0001 | done | Exercise the shipped loop end to end on synthetic data (`./scripts/seed-sim-dogfood.sh`, `docs/ops/sim-dogfood-checklist.md`) and fix breaks one at a time. Walked seed, journal, leads, distill dry-run, job load, score, asks, tailor, review, gate, packs, applications, capture, pdf, and Streamlit import. Fixed: heuristic review flagged journal role dates and treated the next sentence as part of an employer; `applications track` left company empty so the company cap could not count the row. Checklist now documents stored-lead load and `--no-fetch`. | Each break found has a fix and a regression test. `tests/test_b0001_sim_loop.py` |
 | B-0002 | done | `applications follow-up` skips rejected and withdrawn applications | A row with stage `rejected`/`withdrawn`, or stage `submitted` with `outcome.status` `rejected`/`withdrawn`, is never listed as due; active submitted rows past the window still are. `tests/test_follow_up_closed.py` |
 | B-0003 | done | Gate polish: negative numeric eligibility settings (`company_cap`, `company_window_days`, day limits) are accepted as-is and can disable a gate. Fixed: negative values (ints or numeric strings) fall back to the documented default and add a setting_notes entry; 0 stays valid | Negative values are treated as malformed: fall back to the documented default and emit a `setting_notes` entry, with tests |
 | B-0004 | done | Gate polish: a structured location (for example `{"city": "...", "state": "CA"}`) silently skips the location check. Fixed: dict locations (city, state, country, remote, JSON-LD address) are read and evaluated; an unreadable structured location fails the location check | Structured locations are read (or fail closed with a named check), with tests |

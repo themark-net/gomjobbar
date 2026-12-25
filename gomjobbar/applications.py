@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 from .asks import new_id, now_iso
 from .db import ExperienceJournalDB
-from .intake import http_job_url
+from .intake import http_job_url, list_job_leads
 
 APPLICATIONS_KEY = "applications"
 STAGES = ("tracked", "filling", "ready", "submitted", "dismissed")
@@ -143,6 +143,14 @@ def track_job(
     if not http_job_url(clean):
         return {"ok": False, "error": "Save needs a job page URL."}
     journal = db.get(user_key) or {}
+    lead = _lead_for_url(journal, clean)
+    if lead:
+        if not (title or "").strip():
+            title = str(lead.get("title") or "")
+        if not (company or "").strip():
+            company = str(lead.get("company") or "")
+        if not (description or "").strip():
+            description = str(lead.get("description") or "")
     apps = _apps(journal)
     app = _find_in(apps, clean)
     now = now_iso()
@@ -478,6 +486,31 @@ def _find_in(apps: list[dict[str, Any]], url: str, *, allow_host: bool = False) 
     ]
     if len(hits) == 1:
         return hits[0]
+    return None
+
+
+def _normalize_lead_url(url: str) -> str:
+    """Compare mailbox-lead URLs without trailing slash or scheme/host case."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if not parsed.scheme or not parsed.netloc:
+        return raw.rstrip("/").casefold()
+    path = parsed.path.rstrip("/")
+    query = f"?{parsed.query}" if parsed.query else ""
+    return f"{parsed.scheme.casefold()}://{parsed.netloc.casefold()}{path}{query}"
+
+
+def _lead_for_url(journal: dict[str, Any] | None, url: str) -> dict[str, Any] | None:
+    """Mailbox lead whose url or source_url matches. Used to fill company on track."""
+    target = _normalize_lead_url(url)
+    if not target:
+        return None
+    for lead in list_job_leads(journal):
+        for key in ("url", "source_url"):
+            if _normalize_lead_url(str(lead.get(key) or "")) == target:
+                return lead
     return None
 
 
