@@ -1,17 +1,17 @@
-# Gom Jobbar: pending handoff (`main` at `bec373b`, 2026-12-23)
+# Gom Jobbar: pending handoff (`main` at `d766127`, 2026-12-25)
 
 **Purpose:** Let another model or harness take over from `main` alone, without chat history.
 
 ## Current state
 
-- Tip: `main` `bec373bb790a289909d1ccdde1985e7c82884e24`, "feat(applications): add closed and all list views, tighten --db checks" (2026-12-20 Pacific time). This refresh describes the state before its own docs commit.
-- Since the initial public Apache 2.0 release (`e36018e`, 2026-12-18), 10 commits landed between 2026-12-19 and 2026-12-20 Pacific time (2026-12-20 and 2026-12-21 UTC), after the earlier handoff refresh `e6b20de`. See "What is on `main`" below and `CHANGELOG.md`.
+- Tip before this B-0001 walk: `main` `d766127aad376580d771de029afb90df0ecc37ff`, "fix(cli): exclude dismissed rows from --closed, normalize --db paths, fix FIFO message".
+- Since the initial public Apache 2.0 release (`e36018e`, 2026-12-18), the public history includes the Decision 0033 gates, fresh-user onboarding, application list views, and the B-0016 to B-0019 follow-ups. See "What is on `main`" below and `CHANGELOG.md`.
 - The public history starts at `e36018e`, so earlier development branches, commits, pull requests, and issue numbers are not part of this repository.
 - License: Apache 2.0. See `LICENSE` and `NOTICE` (copyright Mark Pleake). `pyproject.toml` declares `Apache-2.0`. Third-party attribution for the ai-job-search port is in `THIRD_PARTY_NOTICES.md`.
 - Version: 0.2.0 (`pyproject.toml`). The README lists the shipped features and the backlog is in `docs/TODO.md`.
 - This repository holds the tool, docs, and synthetic fixtures only. User data (journal database, capture files, drafts, application rows, `.env`) lives outside the repository in the folder named by `GOMJOBBAR_DATA_DIR`, or `${XDG_DATA_HOME:-$HOME/.local/share}/gomjobbar` when it is unset. `JOURNAL_DB_PATH` still wins for the database file, and `--db PATH` overrides both for one run. Keep personal data out of git. The root `experience/` folder is gitignored.
 - The tool never submits an application (Decision 0006). The person reviews every draft and submits it.
-- Checks at `bec373b`: `./scripts/ci-local.sh` passes (ruff clean, pyright 0 errors, 1,722 pytest passing, secret scan clean).
+- Checks on this B-0001 branch: `./scripts/ci-local.sh` passes (ruff clean, pyright 0 errors, 1,729 pytest passing, 2 skipped, secret scan clean). The walk used synthetic data only and did not submit.
 
 ## What is on `main`
 
@@ -29,6 +29,7 @@ Added since the public release (10 commits):
 - Deterministic eligibility gates (Decision 0033; `e5ac51b`, `2582142`, `2946f8c`, `8f8291e`): `gomjobbar gate` checks location, deadline, pack age, a rendered-PDF deny-list, title/track guards, and a company cap. `job intake --track`, `tailor`, `prepare`, and `packs write` block an ineligible posting unless `--override` is passed. The gates fail closed on missing artifacts or PDFs, treat negative numeric settings as malformed (fall back to the default), read structured locations, and fail remote roles restricted to a non-US country for a US home country while keeping remote roles that name the US together with another country eligible. Hybrid or onsite roles naming a non-US country fail for a US home country. `gate --artifacts` fails closed when `fill_pack.json` is a directory, a dangling symlink, or another non-regular file. CI runs on `bot/**` branches. See `docs/modules/gates.md`.
 - Fresh-user onboarding and packaging (`582b87d`, `acbac10`, `dc50619`): `experience init` writes a starter experience document, `experience load` stores one as the journal (keeping stored captures), `experience eligibility` sets eligibility without replacing the journal, `journal --merge` and `@FILE` work, and `applications outcome` records a local outcome. First-run errors say what to do next. `uv sync` installs the `gomjobbar` command (`[build-system]` added). README "Command line from zero" walks a new user from install to outcome, and `tests/test_fresh_user_e2e.py` runs that walk.
 - CLI ergonomics and application list views (`ab7bd3b`, `10cb6a4`, `bec373b`): `applications follow-up` skips rejected and withdrawn rows. `--db PATH` selects the journal database for one run; passing it more than once with different paths, or with a parent folder that does not exist, exits non-zero without writing. `applications list` prints each row id, and `applications stage` and `applications outcome` accept `--id` instead of `--url`. Closed rows show no `follow_up_due`. `applications list --closed` shows only closed applications and `--all` adds rows whose stage is rejected or withdrawn; the default list is unchanged. See `docs/modules/applications.md` and `docs/modules/cli.md`.
+- B-0001 sim-dogfood walk (this branch): heuristic review keeps journal role dates and stops employer names at the sentence; `applications track` copies company from a matching mailbox lead. Regression tests: `tests/test_b0001_sim_loop.py`.
 
 ## Privacy gate: frozen
 
@@ -53,10 +54,10 @@ Other known deferrals:
 
 ## Next up
 
-1. B-0001: exercise the shipped loop end to end on synthetic data (`./scripts/seed-sim-dogfood.sh`, checklist `docs/ops/sim-dogfood-checklist.md`) and fix breaks one at a time, each with a regression test. Keep personal journals and real application data outside this repository. The tool does not submit. Do not reopen scanner work or start frozen features first.
-2. Small follow-ups from `bec373b` (listed as B-0016 to B-0018 in `docs/TODO.md`): `applications list --closed` still lists a `dismissed` row that carries a rejected or withdrawn outcome; the FIFO `fill_pack.json` message repeats "not a regular file"; add a test for duplicate `--db` with different paths at the same parser position.
-3. B-0007: decide whether `synthesize`, `applications track`, and direct Streamlit calls should be gated.
-4. B-0013: guided first-run setup in the Streamlit Home.
+1. B-0001 is done on this branch: the offline sim-dogfood walk ran on Alex Example / `alex@example.com` only. Three breaks were fixed with `tests/test_b0001_sim_loop.py`: heuristic review flagged journal role dates; heuristic review treated the next sentence as part of an employer; `applications track` left company empty, so the company cap could not count that row. Checklist `docs/ops/sim-dogfood-checklist.md` now matches stored-lead load and `--no-fetch`. Keep personal journals and real application data outside this repository. The tool does not submit.
+2. B-0007: decide whether `synthesize`, `applications track`, and direct Streamlit calls should be gated.
+3. B-0013: guided first-run setup in the Streamlit Home.
+4. B-0020: decide whether `JOURNAL_DB_PATH` pointing into a missing folder should fail the same way as `--db`.
 
 ## Next milestone toward v1.0.0
 
@@ -85,7 +86,7 @@ GitHub Actions runs the same lint, type check, tests, and secret scan on pushes 
 
 ## Open GitHub issues
 
-- #2 asks for this handoff refresh to `main` at `bec373b`. This docs commit closes it. Check the repository's issue list for anything opened later.
+- Check the repository's issue list for anything opened after this handoff.
 
 ## Explicit non-goals
 

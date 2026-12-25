@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (B-0001 sim-dogfood loop)
+
+### Fixed
+
+- Heuristic review no longer flags journal role dates such as `2021-01` as unsupported numbers. Grounding reads those dates from the journal.
+- Heuristic review stops an employer match at the end of the sentence, so `at Example Corp.` followed by `The lines below...` is not flagged as one employer. A trailing period is stripped before the journal compare. The posting company counts as known.
+- `applications track` copies company, title, and description from a matching mailbox lead when those fields were not passed, so the company-cap gate can count the row.
+
+### Changed
+
+- `docs/ops/sim-dogfood-checklist.md` now records that sim leads already store Fit-ready fields, documents `job load --no-fetch`, and lists the offline review, gate, packs, and applications steps used on the B-0001 walk.
+
+### Added
+
+- `tests/test_b0001_sim_loop.py` covers the three B-0001 regressions on synthetic Alex Example fixtures.
+
 ## [Unreleased] (CLI and closed-view follow-up polish)
 
 ### Fixed

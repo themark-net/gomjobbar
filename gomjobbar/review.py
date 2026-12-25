@@ -31,7 +31,7 @@ _DATE = re.compile(
     r"\.?\s+(?:19|20)\d{2}\b",
     re.I,
 )
-_AT_EMPLOYER = re.compile(r"\bat\s+([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+)*)")
+_AT_EMPLOYER = re.compile(r"\bat[ \t]+([A-Z][A-Za-z0-9&'.-]+(?:[ \t]+[A-Z][A-Za-z0-9&'.-]+)*)")
 _REASONS = {"grounding", "targeting", "style"}
 _DRAFT_FILES = ("tailored_resume.md", "cover_letter.md")
 
@@ -65,6 +65,17 @@ def _unsupported_number(text: str, known: set[str]) -> str:
     return ""
 
 
+def _employer_name(raw: str) -> str:
+    """Drop a sentence-ending period so 'Example Corp.' matches the journal."""
+    return (raw or "").strip().rstrip(".,;:")
+
+
+def _known_employer_blob(journal: dict[str, Any] | None, job: dict[str, Any] | None) -> str:
+    """Journal text plus the posting company. Local grounding only."""
+    parts = [_all_journal_text(journal), str((job or {}).get("company") or "")]
+    return "\n".join(part for part in parts if part)
+
+
 def _heuristic_parts(
     cv: str,
     letter: str,
@@ -72,8 +83,10 @@ def _heuristic_parts(
     job: dict[str, Any] | None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Flag unsupported numbers and employers. Never proposes replacement text."""
-    blob = _journal_text(journal, job)
-    known = _known_numbers(blob)
+    # Dates live on the journal role, not in the matching-role prompt blob.
+    known = _known_numbers(_all_journal_text(journal))
+    blob = _known_employer_blob(journal, job)
+    skill_blob = _journal_text(journal, job)
     edits: list[dict[str, Any]] = []
     seen: set[str] = set()
     for filename, text in (("tailored_resume.md", cv), ("cover_letter.md", letter)):
@@ -93,7 +106,7 @@ def _heuristic_parts(
                 }
             )
         for match in _AT_EMPLOYER.finditer(text or ""):
-            name = match.group(1).strip()
+            name = _employer_name(match.group(1))
             key = name.lower()
             if not name or key in blob.lower() or key in seen:
                 continue
@@ -119,7 +132,7 @@ def _heuristic_parts(
     )
     required, _preferred = split_required_preferred(full)
     req = find_lexicon_terms(required or full)
-    have = find_lexicon_terms(f"{cv}\n{letter}\n{blob}")
+    have = find_lexicon_terms(f"{cv}\n{letter}\n{skill_blob}")
     draft_terms = find_lexicon_terms(f"{cv}\n{letter}")
     for canon in sorted(req):
         if canon in draft_terms:
@@ -177,8 +190,8 @@ def _fact_change_reason(old: str, new: str, known: set[str], blob: str) -> str:
             continue
         return f"new text introduces {token}, which is absent from the journal"
     blob_l = blob.lower()
-    old_emps = [match.group(1).strip() for match in _AT_EMPLOYER.finditer(old or "")]
-    new_emps = [match.group(1).strip() for match in _AT_EMPLOYER.finditer(new or "")]
+    old_emps = [_employer_name(match.group(1)) for match in _AT_EMPLOYER.finditer(old or "")]
+    new_emps = [_employer_name(match.group(1)) for match in _AT_EMPLOYER.finditer(new or "")]
     remaining_emps = list(new_emps)
     for name in old_emps:
         if name in remaining_emps:

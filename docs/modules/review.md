@@ -12,7 +12,7 @@ After a tailored resume and cover letter exist, a reviewer reads them with a fre
 
 Part A edits are `{file, old_string, new_string, reason}` with `reason` one of `grounding`, `targeting`, or `style`. An edit is applied only when `old_string` appears exactly once, it does not add or alter a number, year, date, percentage, or employer unless the journal contains that fact, and the file still contains every journal-grounded number and date it had before. Anything else is listed as skipped. Part B is narrative suggestions in `review.md`.
 
-Grounding means dates, employers, titles, and numbers in the drafts must be supported by the journal. With no LLM backend (CI, missing key, Ollama down, or `--heuristic`), the reviewer only flags unsupported numbers and employers (`new_string` null, `applied` false) and names missing required terms. It does not rewrite the draft and it does not write `*.revised.md`.
+Grounding means dates, employers, titles, and numbers in the drafts must be supported by the journal. With no LLM backend (CI, missing key, Ollama down, or `--heuristic`), the reviewer only flags unsupported numbers and employers (`new_string` null, `applied` false) and names missing required terms. Journal role dates such as `2021-01` count as supported. An employer match stops at the end of the sentence, and the posting company is treated as known. It does not rewrite the draft and it does not write `*.revised.md`.
 
 ```bash
 uv run gomjobbar review <user> --artifacts ./artifacts/job --job '{"title":"...","description":"..."}'
