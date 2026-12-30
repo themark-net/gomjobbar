@@ -195,14 +195,33 @@ def _journal_text(journal: dict[str, Any] | None, job: dict[str, Any] | None = N
     return _review_context(journal, job)["text"]
 
 
+_CURRENCY_SCALES = {
+    "k": "thousand",
+    "thousand": "thousand",
+    "m": "million",
+    "million": "million",
+    "b": "billion",
+    "bn": "billion",
+    "billion": "billion",
+}
+_CURRENCY_SCALE = re.compile(
+    r"(?:(k|m|bn|b)|[ \t]+(thousand|million|billion))(?![A-Za-z0-9])",
+    re.I,
+)
+
+
 def _number_unit(text: str, start: int, end: int, token: str) -> str:
     if token.endswith("%"):
         return "percent"
     before = text[start - 1] if start > 0 else ""
     after = text[end] if end < len(text) else ""
-    if before in "$€£":
+    if before and before in "$€£":
+        scale = _CURRENCY_SCALE.match(text, end)
+        if scale:
+            word = (scale.group(1) or scale.group(2)).casefold()
+            return "currency:" + _CURRENCY_SCALES[word]
         return "currency"
-    if after in "xX×":
+    if after and after in "xX×":
         return "multiplier"
     return "bare"
 
@@ -352,18 +371,30 @@ def _cover_letter_shape_notes(
     return notes
 
 
+_SENTENCE_ABBREVIATION = re.compile(
+    r"(?<![A-Za-z0-9.])(?:Dr|Mr|Mrs|Ms|Mx|Prof|Sr|Jr|St|Mt|Rev|Capt|Col|Gen|Lt|Sgt|"
+    r"e\.g|i\.e|vs|approx|Fig|[A-Z])\.$"
+)
+
+
 def _opening_sentence(text: str) -> str:
     """First sentence of the opening paragraph.
 
     A stock line later in that paragraph is not the opener.
+    Common honorifics and abbreviations do not end the sentence.
     """
     paragraph = _opening_paragraph(text)
     if not paragraph:
         return ""
-    match = re.match(r".+?[.!?](?=\s|$)", paragraph, re.S)
-    if not match:
-        return paragraph
-    return match.group(0)
+    for match in re.finditer(r"[.!?](?=\s|$)", paragraph):
+        end = match.end()
+        if match.group(0) == ".":
+            prefix = paragraph[:end]
+            if _SENTENCE_ABBREVIATION.search(prefix) and end < len(paragraph):
+                continue
+        if match.start() > 0:
+            return paragraph[:end]
+    return paragraph
 
 
 def _opening_paragraph(text: str) -> str:
@@ -444,12 +475,99 @@ def _append_shape_notes(
     return merged
 
 
+_YEAR = r"(?:19|20)[0-9]{2}"
+_MONTH = (
+    r"(?:January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|"
+    r"August|Aug|September|Sept|Sep|October|Oct|November|Nov|December|Dec)"
+)
+_DAY = r"(?:0?[1-9]|[12][0-9]|3[01])(?:st|nd|rd|th)?"
+_GROUND_LEFT = r"(?<![A-Za-z0-9$€£+])(?<![0-9][-./,])"
+_GROUND_RIGHT = r"(?![A-Za-z0-9%×])(?![-./,][0-9])(?![ \t]*%)"
+
+_MONTH_DATE = (
+    rf"(?:{_MONTH}\.?[ \t]+(?:{_DAY},?[ \t]+)?|{_DAY}[ \t]+{_MONTH}\.?[ \t]+)?{_YEAR}"
+)
+_GROUNDING_DATES = [
+    re.compile(pattern, re.I)
+    for pattern in (
+        # Numeric dates: 2021-03, 2021-03-12, 03/2021.
+        rf"{_GROUND_LEFT}{_YEAR}(?:[-/](?:0?[1-9]|1[0-2])(?:[-/](?:0?[1-9]|[12][0-9]|3[01]))?|\.(?:0[1-9]|1[0-2])(?:\.(?:0[1-9]|[12][0-9]|3[01]))?){_GROUND_RIGHT}",
+        rf"{_GROUND_LEFT}(?:0?[1-9]|1[0-2])[-/.]{_YEAR}{_GROUND_RIGHT}",
+        # Month next to a year: March 2021, March 12, 2021, 12 March 2021, 2021 March.
+        rf"(?<![A-Za-z0-9])(?:{_DAY}[ \t]+)?{_MONTH}\.?[ \t]+(?:{_DAY},?[ \t]+)?{_YEAR}{_GROUND_RIGHT}",
+        rf"{_GROUND_LEFT}{_YEAR}[ \t]+{_MONTH}(?![A-Za-z0-9])",
+        # Year ranges: 2019-2023, 2019 to 2023, 2019 – present.
+        rf"{_GROUND_LEFT}{_MONTH_DATE}(?:[ \t]*[-–—][ \t]*|[ \t]+(?:to|until|through)[ \t]+)"
+        rf"(?:{_MONTH_DATE}{_GROUND_RIGHT}|(?:present|current|now|today)(?![A-Za-z0-9]))",
+        rf"(?<![A-Za-z0-9])between[ \t]+{_YEAR}[ \t]+and[ \t]+{_YEAR}{_GROUND_RIGHT}",
+    )
+]
+_YEAR_AFTER_CUE = re.compile(
+    rf"(?<![A-Za-z0-9])(?:in|since|from|until|by|during)[ \t]+(?P<year>{_YEAR}){_GROUND_RIGHT}",
+    re.I,
+)
+# A year-shaped number directly followed by a counted noun is a quantity.
+_COUNTED_QUANTITY = re.compile(
+    r"[ \t]+(?:percent|servers|users|customers|requests|nodes|hours|records|tickets|"
+    r"devices|machines|instances|clusters|hosts|employees|people|dollars|items|files|"
+    r"queries|transactions|pods|containers|VMs|steps|calls|cores)\b",
+    re.I,
+)
+
+_PHONE_SEP = r"[ .\-]"
+_FULL_PHONE = re.compile(
+    rf"{_GROUND_LEFT}(?:"
+    rf"(?:\+1(?:{_PHONE_SEP}|[ \t]+)?|1{_PHONE_SEP})?"
+    rf"(?:\(\d{{3}}\)[ \t]?|\d{{3}}{_PHONE_SEP})\d{{3}}{_PHONE_SEP}\d{{4}}"
+    rf"|\+?\d{{10}}"
+    rf"|\+?1\d{{10}}"
+    rf")"
+    rf"{_GROUND_RIGHT}",
+)
+_SHORT_PHONE = re.compile(
+    rf"{_GROUND_LEFT}(?:"
+    rf"\(\d{{3}}\)[ \t]?\d{{4}}"
+    rf"|\+(?:1{_PHONE_SEP})?\d{{3}}{_PHONE_SEP}?\d{{4}}"
+    rf"|\d{{3}}{_PHONE_SEP}?\d{{4}}"
+    rf")"
+    rf"{_GROUND_RIGHT}",
+)
+_PHONE_WORD = r"(?:phone(?:[ \t]+number)?|telephone|tel|cell(?:[ \t]*phone)?|mobile(?:[ \t]+number)?)"
+_PHONE_CUE_BEFORE = re.compile(
+    rf"(?<![A-Za-z0-9]){_PHONE_WORD}[*_]*[ \t]*[:.#]?[*_]*[ \t]*\Z",
+    re.I,
+)
+_PHONE_CUE_AFTER = re.compile(rf"[ \t]*\({_PHONE_WORD}\)", re.I)
+
+
 def _ignored_grounding_spans(text: str) -> list[tuple[int, int]]:
-    """Date spans and phone-like digit groups. Same shapes the letter warning skips."""
-    spans = [(match.start(), match.end()) for match in _DATE.finditer(text)]
-    for match in re.finditer(r"\+?\d[\d\s().\-]{6,}\d", text):
-        digits = re.sub(r"\D", "", match.group(0))
-        if 7 <= len(digits) <= 15:
+    """Dates and phone numbers on one line. Quantities that only look like them still count."""
+    spans: list[tuple[int, int]] = []
+
+    def add_date(start: int, end: int) -> None:
+        if _COUNTED_QUANTITY.match(text, end):
+            return
+        spans.append((start, end))
+
+    for pattern in _GROUNDING_DATES:
+        for match in pattern.finditer(text):
+            add_date(match.start(), match.end())
+    for match in _YEAR_AFTER_CUE.finditer(text):
+        add_date(match.start("year"), match.end("year"))
+
+    for match in _FULL_PHONE.finditer(text):
+        digits = re.sub(r"[^0-9]", "", match.group(0))
+        if 10 <= len(digits) <= 15:
+            spans.append((match.start(), match.end()))
+
+    for match in _SHORT_PHONE.finditer(text):
+        group = match.group(0)
+        before = text[max(0, match.start() - 60) : match.start()]
+        if (
+            group.startswith(("+", "("))
+            or _PHONE_CUE_BEFORE.search(before)
+            or _PHONE_CUE_AFTER.match(text, match.end())
+        ):
             spans.append((match.start(), match.end()))
     return spans
 
@@ -461,16 +579,14 @@ def _grounding_skips_number(
     unit: str,
     ignored: list[tuple[int, int]],
 ) -> bool:
-    """Years, date parts, and phone groups are not unsupported metrics.
+    """Years in a date context, date parts, and phone groups are not unsupported metrics.
 
     A percent, a currency amount, or a multiplier still counts, including
     2021%, $2021, and 8x.
     """
     if unit != "bare":
         return False
-    if any(span_start <= start and end <= span_end for span_start, span_end in ignored):
-        return True
-    return bool(re.fullmatch(r"(?:19|20)\d{2}", token))
+    return any(span_start <= start and end <= span_end for span_start, span_end in ignored)
 
 
 def _heuristic_parts(

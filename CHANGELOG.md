@@ -8,8 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Review grounding matches only whole phone numbers on a single line, so a separate number before or after a phone number is still flagged.
+- Review grounding exempts a year only in a date context, and a short phone-like number only next to a phone cue. Quantities such as `Migrated 2019 servers` and `Supported 555-0199 users` are flagged again.
+- Review grounding compares currency scales, so `$400k` needs evidence of the same scale.
+- The stock-opener check does not end the first sentence at common abbreviations such as `Dr.`.
 - Matching roles drop `journal` and `private` experiences before the six-role cap. A hidden role can no longer push a visible role out of `tailored_resume.md`, model context, `matched_roles`, or `draft_roles`. The restricted-input scan still reads every matching hidden role and project.
-- Review grounding does not treat a number or an employer that exists only on a `journal` or `private` record as evidence. A bare year, a date part, or a phone digit group is not flagged as an unsupported metric. `2021%`, `$2021`, and `8x` still are.
+- Review grounding does not treat a number or an employer that exists only on a `journal` or `private` record as evidence. A year used as a date, a date part, or a phone number is not flagged as an unsupported metric. `2021%`, `$2021`, and `8x` still are.
 - The stock-opener warning looks at the first sentence of the opening paragraph. The same phrase later in that paragraph is not an opener.
 - "became routine" counts as an outcome, along with "cleared within a week".
 - `experience load` stores visibility the same way as `journal --set`: ` Public ` becomes `public`, and an unknown or non-string value is refused without writing.

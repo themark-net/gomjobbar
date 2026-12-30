@@ -1001,7 +1001,7 @@ A hard failure blocks `job intake --track`, `tailor`, `prepare`, `packs write`, 
 
 Experiences and projects can be marked `journal` or `private` (Decision 0032). A person who sets that expects the record to stay out of anything they might send or that a model might read. Leaving it in a score, a review note, or an application answer would still quote it.
 
-**Decision:** Experiences and projects marked `private` or `journal` are kept off everything that leaves the journal: the tailored resume, the fact sheet, ATS audits, `synthesis.json`, review output, the cover letter, and model context. Unset or empty visibility stays visible, so an older journal with no visibility fields still drafts. The records stay stored on the journal (Decision 0002).
+**Decision:** Experiences and projects marked `private` or `journal` are kept off drafts, review output, and model context: the tailored resume, the fact sheet, ATS audits, `synthesis.json`, review output, the cover letter, and model context. Unset or empty visibility stays visible, so an older journal with no visibility fields still drafts. The records stay stored on the journal (Decision 0002). Their owner can still read them with `journal --get`.
 
 **Rationale:** Users expect private to mean private. The rule is one filter, `draft_visible`, applied at each output. It is small and reversible: a later decision can narrow the surfaces without a new store.
 
