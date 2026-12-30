@@ -91,17 +91,17 @@ def test_number_next_to_phone_is_flagged(tmp_path, monkeypatch, capsys, filename
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "expected"),
     [
-        "Notes: 45 Phone: 555-0199.",
-        "Phone: 555-0199 45 more.",
-        "Notes: 45\nPhone: 555-0199.",
-        "Phone: 555-0199\n45 more.",
+        ("Notes: 45 Phone: 555-0199.", ["45", "555", "0199"]),
+        ("Phone: 555-0199 45 more.", ["555", "0199", "45"]),
+        ("Notes: 45\nPhone: 555-0199.", ["45", "555", "0199"]),
+        ("Phone: 555-0199\n45 more.", ["555", "0199", "45"]),
     ],
 )
-def test_number_next_to_short_phone_is_flagged(tmp_path, monkeypatch, capsys, text) -> None:
+def test_short_phone_and_adjacent_number_are_flagged(tmp_path, monkeypatch, capsys, text, expected) -> None:
     flagged, _ = _review(tmp_path, monkeypatch, capsys, text)
-    assert flagged == ["45"]
+    assert flagged == expected
 
 
 @pytest.mark.parametrize("filename", DRAFTS)
@@ -155,14 +155,11 @@ def test_quantities_that_look_like_dates_or_phones_are_flagged(
         "Contact: 555.010.0199.",
         "Contact: (555) 010-0199.",
         "Contact: +1 555 010 0199.",
-        "Contact: 5550100199.",
         "(555-010-0199)",
-        "Phone: 555-0199.",
-        "Tel. 555 0199.",
-        "Cell: 555-0199.",
-        "Mobile 555-0199.",
-        "Contact: 555-0199 (mobile).",
         "555-010-0199",
+        "+1 (555) 010-0199",
+        "1-555-010-0199",
+        "(555)010-0199",
         "Summary: started in 2019",
     ],
 )
@@ -226,3 +223,141 @@ def test_abbreviation_does_not_end_the_opening_sentence(tmp_path, monkeypatch, c
         "Dr. Smith referred me to the team. I am writing to apply for the role. The queue cleared.\n",
     )
     assert warning not in notes
+
+
+@pytest.mark.parametrize("filename", DRAFTS)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("(555) 0199 users", ["555", "0199"]),
+        ("+555-0199 users", ["555", "0199"]),
+        ("Supported (555) 0199 users.", ["555", "0199"]),
+        ("+1 555 0199 users", ["555", "0199"]),
+        ("Phone: 555-0199 users", ["555", "0199"]),
+        ("555-0199 (phone) users", ["555", "0199"]),
+        ("Phone: 555-0199.", ["555", "0199"]),
+        ("Tel. 555 0199.", ["555", "0199"]),
+        ("Cell: 555-0199.", ["555", "0199"]),
+        ("Mobile 555-0199.", ["555", "0199"]),
+        ("Contact: 555-0199 (mobile).", ["555", "0199"]),
+        ("Handled 5550100199 requests.", ["5550100199"]),
+        ("Contact: 5550100199.", ["5550100199"]),
+        ("Contact: +15550100199.", ["15550100199"]),
+    ],
+)
+def test_only_complete_separated_phones_are_exempt(
+    tmp_path, monkeypatch, capsys, filename, text, expected
+) -> None:
+    flagged, _ = _review(tmp_path, monkeypatch, capsys, text, filename)
+    assert flagged == expected
+
+
+@pytest.mark.parametrize(
+    "phone",
+    ["555-010-0199", "(555) 010-0199", "+1 555 010 0199", "555.010.0199"],
+)
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{phone} 45 users.",
+        "{phone} users 45 calls.",
+        "{phone}\n45 users.",
+        "{phone}\t45 users.",
+        "{phone}\u00a045 users.",
+    ],
+)
+def test_full_phone_followed_by_counted_noun_keeps_adjacent_number(
+    tmp_path, monkeypatch, capsys, phone, template
+) -> None:
+    flagged, _ = _review(tmp_path, monkeypatch, capsys, template.format(phone=phone))
+    assert flagged == ["45"]
+
+
+@pytest.mark.parametrize("filename", DRAFTS)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("555-010-0199 555 servers", ["555"]),
+        ("Supported 555 users. Call 555-010-0199.", ["555"]),
+        ("Call (555) 010-0199.\nSupported 0199 users.", ["0199"]),
+        ("Started in 2019. Migrated 2019 servers.", ["2019"]),
+        ("Migrated 2019 servers. Started in 2019.", ["2019"]),
+        ("Saved $12 March 2021. Moved 12 servers.", []),
+        ("Supported 555 users and 555 customers. Call 555-010-0199.", []),
+        ("Contact: 555-010-0199. Backup: 555-010-0199.", []),
+    ],
+)
+def test_number_repeating_digits_of_exempt_phone_or_date(
+    tmp_path, monkeypatch, capsys, filename, text, expected
+) -> None:
+    # Only occurrences outside exempt dates and phones count toward uniqueness.
+    flagged, _ = _review(tmp_path, monkeypatch, capsys, text, filename)
+    assert flagged == expected
+
+
+@pytest.mark.parametrize("filename", DRAFTS)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Saved $12 March 2021.", ["12"]),
+        ("Saved €12 March 2021.", ["12"]),
+        ("Saved £12 March 2021.", ["12"]),
+        ("Improved by 2021%.", ["2021%"]),
+        ("Improved 2019 – 2021%.", ["2019", "2021%"]),
+        ("The rate was in 2021 %.", ["2021"]),
+        ("Made delivery 12x faster after March 2021.", ["12"]),
+        ("Made delivery 2021x faster.", ["2021"]),
+        ("Made delivery faster, 2019-2021x.", ["2019", "2021"]),
+        ("Saved $555-010-0199.", ["555", "010", "0199"]),
+        ("Improved 555-010-0199%.", ["555", "010", "0199%"]),
+        ("Improved 555-010-0199x.", ["555", "010", "0199"]),
+    ],
+)
+def test_unit_figures_are_not_exempt_as_dates_or_phones(
+    tmp_path, monkeypatch, capsys, filename, text, expected
+) -> None:
+    flagged, _ = _review(tmp_path, monkeypatch, capsys, text, filename)
+    assert flagged == expected
+
+
+_SCALES = [
+    ("$2 k", "$2K"),
+    ("$2 K", "$2 thousand"),
+    ("$2 m", "$2M"),
+    ("$2 M", "$2 million"),
+    ("$2 mm", "$2M"),
+    ("$2mm", "$2 million"),
+    ("$2 bn", "$2B"),
+    ("$2 b", "$2 billion"),
+    ("$2 B", "$2bn"),
+]
+
+
+@pytest.mark.parametrize(("left", "right"), _SCALES + [(right, left) for left, right in _SCALES])
+def test_spaced_currency_abbreviations_match_in_both_directions(
+    tmp_path, monkeypatch, capsys, left, right
+) -> None:
+    flagged, _ = _review(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        f"Managed a {left} budget.",
+        evidence=f"Managed a {right} budget.",
+    )
+    assert flagged == []
+
+
+@pytest.mark.parametrize(
+    ("evidence", "text"),
+    [
+        ("Managed a $2 budget.", "Managed a $2 bn budget."),
+        ("Managed a $2 bn budget.", "Managed a $2 budget."),
+        ("Managed a $2 mm budget.", "Managed a $2 bn budget."),
+        ("Managed a $2 k budget.", "Managed a $2 m budget."),
+    ],
+)
+def test_spaced_currency_abbreviations_reject_different_scales(
+    tmp_path, monkeypatch, capsys, evidence, text
+) -> None:
+    flagged, _ = _review(tmp_path, monkeypatch, capsys, text, evidence=evidence)
+    assert flagged == ["2"]

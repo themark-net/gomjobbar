@@ -12,6 +12,8 @@ import logging
 import os
 import re
 import urllib.request
+from bisect import bisect_right
+from collections import Counter, deque
 from pathlib import Path
 from typing import Any
 
@@ -199,13 +201,14 @@ _CURRENCY_SCALES = {
     "k": "thousand",
     "thousand": "thousand",
     "m": "million",
+    "mm": "million",
     "million": "million",
     "b": "billion",
     "bn": "billion",
     "billion": "billion",
 }
 _CURRENCY_SCALE = re.compile(
-    r"(?:(k|m|bn|b)|[ \t]+(thousand|million|billion))(?![A-Za-z0-9])",
+    r"[ \t]*(thousand|million|billion|mm|bn|k|m|b)(?![A-Za-z0-9])",
     re.I,
 )
 
@@ -218,7 +221,7 @@ def _number_unit(text: str, start: int, end: int, token: str) -> str:
     if before and before in "$€£":
         scale = _CURRENCY_SCALE.match(text, end)
         if scale:
-            word = (scale.group(1) or scale.group(2)).casefold()
+            word = scale.group(1).casefold()
             return "currency:" + _CURRENCY_SCALES[word]
         return "currency"
     if after and after in "xX×":
@@ -515,33 +518,17 @@ _COUNTED_QUANTITY = re.compile(
 )
 
 _PHONE_SEP = r"[ .\-]"
+# Only complete, separated North American phone numbers on one line are exempt.
 _FULL_PHONE = re.compile(
-    rf"{_GROUND_LEFT}(?:"
+    rf"{_GROUND_LEFT}"
     rf"(?:\+1(?:{_PHONE_SEP}|[ \t]+)?|1{_PHONE_SEP})?"
     rf"(?:\(\d{{3}}\)[ \t]?|\d{{3}}{_PHONE_SEP})\d{{3}}{_PHONE_SEP}\d{{4}}"
-    rf"|\+?\d{{10}}"
-    rf"|\+?1\d{{10}}"
-    rf")"
     rf"{_GROUND_RIGHT}",
 )
-_SHORT_PHONE = re.compile(
-    rf"{_GROUND_LEFT}(?:"
-    rf"\(\d{{3}}\)[ \t]?\d{{4}}"
-    rf"|\+(?:1{_PHONE_SEP})?\d{{3}}{_PHONE_SEP}?\d{{4}}"
-    rf"|\d{{3}}{_PHONE_SEP}?\d{{4}}"
-    rf")"
-    rf"{_GROUND_RIGHT}",
-)
-_PHONE_WORD = r"(?:phone(?:[ \t]+number)?|telephone|tel|cell(?:[ \t]*phone)?|mobile(?:[ \t]+number)?)"
-_PHONE_CUE_BEFORE = re.compile(
-    rf"(?<![A-Za-z0-9]){_PHONE_WORD}[*_]*[ \t]*[:.#]?[*_]*[ \t]*\Z",
-    re.I,
-)
-_PHONE_CUE_AFTER = re.compile(rf"[ \t]*\({_PHONE_WORD}\)", re.I)
 
 
 def _ignored_grounding_spans(text: str) -> list[tuple[int, int]]:
-    """Dates and phone numbers on one line. Quantities that only look like them still count."""
+    """Dates and complete phone numbers on one line. Quantities that only look like dates still count."""
     spans: list[tuple[int, int]] = []
 
     def add_date(start: int, end: int) -> None:
@@ -557,19 +544,21 @@ def _ignored_grounding_spans(text: str) -> list[tuple[int, int]]:
 
     for match in _FULL_PHONE.finditer(text):
         digits = re.sub(r"[^0-9]", "", match.group(0))
-        if 10 <= len(digits) <= 15:
-            spans.append((match.start(), match.end()))
-
-    for match in _SHORT_PHONE.finditer(text):
-        group = match.group(0)
-        before = text[max(0, match.start() - 60) : match.start()]
-        if (
-            group.startswith(("+", "("))
-            or _PHONE_CUE_BEFORE.search(before)
-            or _PHONE_CUE_AFTER.match(text, match.end())
-        ):
+        if 10 <= len(digits) <= 11:
             spans.append((match.start(), match.end()))
     return spans
+
+
+def _index_grounding_spans(spans: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+    """Sorted starts and the furthest end seen so far, preserving nested and overlapping spans."""
+    starts: list[int] = []
+    ends: list[int] = []
+    furthest = -1
+    for start, end in sorted(spans):
+        furthest = max(furthest, end)
+        starts.append(start)
+        ends.append(furthest)
+    return starts, ends
 
 
 def _grounding_skips_number(
@@ -577,7 +566,7 @@ def _grounding_skips_number(
     end: int,
     token: str,
     unit: str,
-    ignored: list[tuple[int, int]],
+    ignored: tuple[list[int], list[int]],
 ) -> bool:
     """Years in a date context, date parts, and phone groups are not unsupported metrics.
 
@@ -586,7 +575,101 @@ def _grounding_skips_number(
     """
     if unit != "bare":
         return False
-    return any(span_start <= start and end <= span_end for span_start, span_end in ignored)
+    starts, ends = ignored
+    index = bisect_right(starts, start) - 1
+    return index >= 0 and end <= ends[index]
+
+
+_NUMERIC_CHUNK = re.compile(r"[\d.%]+")
+_SHORT_NUMERIC_CHUNK = 32
+
+
+def _count_in_long_chunks(chunks: Counter[str], targets: set[str], counts: Counter[str]) -> None:
+    """Aho-Corasick scan for unusually long numeric runs, such as malformed identifiers."""
+    transitions: list[dict[str, int]] = [{}]
+    failure = [0]
+    terminal: dict[int, str] = {}
+    for target in targets:
+        node = 0
+        for char in target:
+            child = transitions[node].get(char)
+            if child is None:
+                child = len(transitions)
+                transitions[node][char] = child
+                transitions.append({})
+                failure.append(0)
+            node = child
+        terminal[node] = target
+
+    order: deque[int] = deque(transitions[0].values())
+    queue = deque(order)
+    while queue:
+        node = queue.popleft()
+        for char, child in transitions[node].items():
+            fallback = failure[node]
+            while fallback and char not in transitions[fallback]:
+                fallback = failure[fallback]
+            failure[child] = transitions[fallback].get(char, 0)
+            queue.append(child)
+            order.append(child)
+
+    visits = [0] * len(transitions)
+    for chunk, multiplicity in chunks.items():
+        node = 0
+        for char in chunk:
+            while node and char not in transitions[node]:
+                node = failure[node]
+            node = transitions[node].get(char, 0)
+            visits[node] += multiplicity
+    for node in reversed(order):
+        target = terminal.get(node)
+        if target is not None:
+            counts[target] += visits[node]
+        visits[failure[node]] += visits[node]
+
+
+def _outside_number_counts(
+    text: str,
+    matches: list[re.Match[str]],
+    skipped: list[bool],
+    targets: set[str],
+) -> Counter[str]:
+    """Count substring occurrences, excluding numbers that are part of exempt dates or phones."""
+    counts: Counter[str] = Counter()
+    if not targets:
+        return counts
+    pieces: list[str] = []
+    cursor = 0
+    for match, skip in zip(matches, skipped):
+        if skip:
+            pieces.append(text[cursor : match.start()])
+            pieces.append("#")
+            cursor = match.end()
+    pieces.append(text[cursor:])
+    remaining = "".join(pieces)
+
+    chunks = Counter(_NUMERIC_CHUNK.findall(remaining))
+    long_chunks: Counter[str] = Counter()
+    for chunk, multiplicity in chunks.items():
+        if len(chunk) > _SHORT_NUMERIC_CHUNK:
+            long_chunks[chunk] += multiplicity
+            continue
+        if chunk in targets:
+            counts[chunk] += multiplicity
+        if len(chunk) < 2:
+            continue
+        found: set[str] = set()
+        for start in range(len(chunk)):
+            for end in range(start + 1, len(chunk) + 1):
+                if start == 0 and end == len(chunk):
+                    continue
+                part = chunk[start:end]
+                if part in targets and part not in found:
+                    found.add(part)
+                    counts[part] += chunk.count(part) * multiplicity
+    if long_chunks:
+        _count_in_long_chunks(long_chunks, targets, counts)
+    return counts
 
 
 def _heuristic_parts(
@@ -603,17 +686,29 @@ def _heuristic_parts(
     seen: set[str] = set()
     for filename, text in (("tailored_resume.md", cv), ("cover_letter.md", letter)):
         raw = text or ""
-        ignored = _ignored_grounding_spans(raw)
-        for match in _NUM.finditer(raw):
+        ignored = _index_grounding_spans(_ignored_grounding_spans(raw))
+        matches = list(_NUM.finditer(raw))
+        units: list[str] = []
+        skipped: list[bool] = []
+        targets: set[str] = set()
+        for match in matches:
+            token = match.group(0)
+            unit = _number_unit(raw, match.start(), match.end(), token)
+            skip = _grounding_skips_number(match.start(), match.end(), token, unit, ignored)
+            units.append(unit)
+            skipped.append(skip)
+            if not skip and (token.rstrip("%"), unit) not in known_claims:
+                targets.add(token)
+        outside_counts = _outside_number_counts(raw, matches, skipped, targets)
+        for match, unit, skip in zip(matches, units, skipped):
             token = match.group(0)
             number = token.rstrip("%")
-            unit = _number_unit(raw, match.start(), match.end(), token)
-            if _grounding_skips_number(match.start(), match.end(), token, unit, ignored):
+            if skip:
                 continue
             if (number, unit) in known_claims or token in seen:
                 continue
             seen.add(token)
-            if (text or "").count(token) != 1:
+            if outside_counts[token] != 1:
                 continue
             edits.append(
                 {
