@@ -14,13 +14,6 @@ from gomjobbar.ui.loop import write_consumables
 from tests.conftest import _RoutingPredict
 
 
-def test_serialize_journal_includes_skills_and_catches(memory_jb: GomJobbar, golden_journal: dict):
-    text = memory_jb._serialize_journal_for_assessment(golden_journal, max_catches=5)
-    assert "Alex Example" in text
-    assert "Kubernetes" in text or "Python" in text
-    assert "observability" in text.lower() or "catchbox" in text.lower() or "shipped" in text.lower()
-
-
 def test_matched_roles_caption_hides_the_number_when_empty() -> None:
     from gomjobbar.intelligence import matched_roles_caption
 

@@ -80,7 +80,8 @@ _OUTCOME_LANGUAGE = re.compile(
     r"cleared|resolved|finished|delivered|launched|shortened|"
     r"reduced|improved|increased|decreased|dropped|grew|saved"
     r")\b|"
-    r"\bwithin\s+(?:a|one|two|three|\d+)\s+(?:day|days|week|weeks|month|months)\b"
+    r"\bwithin\s+(?:a|one|two|three|\d+)\s+(?:day|days|week|weeks|month|months)\b|"
+    r"\b(?:became|become)\s+routine\b"
     r")"
 )
 # Common words in the ATS lexicon. A story that uses them is not a skill list.
@@ -340,7 +341,7 @@ def _cover_letter_shape_notes(
     notes: list[str] = []
     if _verbatim_copies(text, _copy_snippets(cv, journal)):
         notes.append("Warning: cover_letter.md copies resume or journal bullets.")
-    if _FORMULAIC_OPENER.search(_opening_paragraph(text)):
+    if _FORMULAIC_OPENER.search(_opening_sentence(text)):
         notes.append("Warning: cover_letter.md opens with a stock application line.")
     if _listed_tool_count(text) >= 4:
         notes.append("Warning: cover_letter.md reads as a list of skills or tools.")
@@ -349,6 +350,20 @@ def _cover_letter_shape_notes(
     if text.strip() and not _OUTCOME_LANGUAGE.search(text):
         notes.append("Warning: cover_letter.md does not say what changed.")
     return notes
+
+
+def _opening_sentence(text: str) -> str:
+    """First sentence of the opening paragraph.
+
+    A stock line later in that paragraph is not the opener.
+    """
+    paragraph = _opening_paragraph(text)
+    if not paragraph:
+        return ""
+    match = re.match(r".+?[.!?](?=\s|$)", paragraph, re.S)
+    if not match:
+        return paragraph
+    return match.group(0)
 
 
 def _opening_paragraph(text: str) -> str:
@@ -429,6 +444,35 @@ def _append_shape_notes(
     return merged
 
 
+def _ignored_grounding_spans(text: str) -> list[tuple[int, int]]:
+    """Date spans and phone-like digit groups. Same shapes the letter warning skips."""
+    spans = [(match.start(), match.end()) for match in _DATE.finditer(text)]
+    for match in re.finditer(r"\+?\d[\d\s().\-]{6,}\d", text):
+        digits = re.sub(r"\D", "", match.group(0))
+        if 7 <= len(digits) <= 15:
+            spans.append((match.start(), match.end()))
+    return spans
+
+
+def _grounding_skips_number(
+    start: int,
+    end: int,
+    token: str,
+    unit: str,
+    ignored: list[tuple[int, int]],
+) -> bool:
+    """Years, date parts, and phone groups are not unsupported metrics.
+
+    A percent, a currency amount, or a multiplier still counts, including
+    2021%, $2021, and 8x.
+    """
+    if unit != "bare":
+        return False
+    if any(span_start <= start and end <= span_end for span_start, span_end in ignored):
+        return True
+    return bool(re.fullmatch(r"(?:19|20)\d{2}", token))
+
+
 def _heuristic_parts(
     cv: str,
     letter: str,
@@ -442,7 +486,14 @@ def _heuristic_parts(
     edits: list[dict[str, Any]] = []
     seen: set[str] = set()
     for filename, text in (("tailored_resume.md", cv), ("cover_letter.md", letter)):
-        for token, number, unit in _iter_number_claims(text or ""):
+        raw = text or ""
+        ignored = _ignored_grounding_spans(raw)
+        for match in _NUM.finditer(raw):
+            token = match.group(0)
+            number = token.rstrip("%")
+            unit = _number_unit(raw, match.start(), match.end(), token)
+            if _grounding_skips_number(match.start(), match.end(), token, unit, ignored):
+                continue
             if (number, unit) in known_claims or token in seen:
                 continue
             seen.add(token)

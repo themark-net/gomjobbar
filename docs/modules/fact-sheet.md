@@ -14,7 +14,7 @@ Headings, in order: Job, Requirements, Matching facts, Gaps.
 
 - Job bullets are the posting title, company, and URL. An empty field is skipped.
 - Requirements are phrases already in the posting title, description, or requirements. None are invented.
-- Matching facts are visible experience text (including situation, action, and outcome), visible project name, summary, and story parts, skill names, and skill evidence (date, repo, commit, link, context) when those fields are present. The wording is the journal's. Experiences and projects marked `journal` or `private` are not facts. Unset visibility stays.
+- Matching facts are visible experience text (including situation, action, and outcome), visible project name, summary, and story parts, skill names, and skill evidence (date, repo, commit, link, context) when those fields are present. The wording is the journal's. Experiences and projects marked `journal` or `private` are not facts. Unset visibility stays. A journal with no visibility fields still contributes project name, summary, and story text when those strings share words with the posting.
 - Gaps are posting requirements with no matching journal fact.
 
 The sheet is always the offline heuristic. A one-line italic note says so. There is no LLM writer. A missing model still returns this sheet.

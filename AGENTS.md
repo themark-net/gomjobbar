@@ -34,7 +34,7 @@ Core principles (see DECISIONS.md for full rationale):
 - Pipeline is the product; UI is one Home + Admin surface (Decision 0022); CLI is first-class (Decision 0013).
 - Browser field memory pre-fills company forms and never submits (Decision 0023). Asks/packs still do not Jaccard-bind (Decision 0018).
 - The name implies rigorous, honest evaluation — not magic auto-apply.
-- A cover letter is one or two stories (situation, action, outcome) from resume or public experience. It does not paste resume bullets or invent an outcome. Metrics stay on the CV. Journal and private experiences and projects stay out of drafts and model calls. See `docs/modules/intelligence.md`.
+- A cover letter is one or two stories (situation, action, outcome) from resume or public experience. It does not paste resume bullets or invent an outcome. Metrics stay on the CV. Journal and private experiences and projects stay out of drafts and model calls (Decision 0034). See `docs/modules/intelligence.md`.
 - Raw-first journal; package layout post-0010 under `gomjobbar/`.
 
 ---

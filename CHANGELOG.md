@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (visibility follow-ups)
+
+### Fixed
+
+- Matching roles drop `journal` and `private` experiences before the six-role cap. A hidden role can no longer push a visible role out of `tailored_resume.md`, model context, `matched_roles`, or `draft_roles`. The restricted-input scan still reads every matching hidden role and project.
+- Review grounding does not treat a number or an employer that exists only on a `journal` or `private` record as evidence. A bare year, a date part, or a phone digit group is not flagged as an unsupported metric. `2021%`, `$2021`, and `8x` still are.
+- The stock-opener warning looks at the first sentence of the opening paragraph. The same phrase later in that paragraph is not an opener.
+- "became routine" counts as an outcome, along with "cleared within a week".
+- `experience load` stores visibility the same way as `journal --set`: ` Public ` becomes `public`, and an unknown or non-string value is refused without writing.
+- Removed the unused journal serializer `_serialize_journal_for_assessment`. Tailor and review already build model context from the visible matching roles.
+
+### Changed
+
+- A journal with no visibility fields now gets a `## Projects` section in `tailored_resume.md` when a project matches the posting, and that project's name, summary, and story text in `fact_sheet.md` when they share words with the posting. Unset visibility stays visible (Decision 0034).
+
 ## [Unreleased] (story-shaped cover letters)
 
 ### Changed

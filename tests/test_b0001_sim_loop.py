@@ -183,8 +183,10 @@ def test_heuristic_review_flags_lead_application_and_timestamp_numbers(tmp_path:
         "Brought 15 years of platform work in 2026.\n"
     )
     flagged = _review_flags(tmp_path, journal, job, cv=cv, letter="Hello.\n")
-    for token in ("777", "63%", "73%", "4.6", "880", "64%", "15", "2026"):
+    for token in ("777", "63%", "73%", "4.6", "880", "64%", "15"):
         assert token in flagged, (token, flagged)
+    # 2026 is a year. Years are not grounding flags, even when no journal date contains them.
+    assert "2026" not in flagged
 
 
 def test_heuristic_review_flags_unit_mismatch_on_role_dates_and_skill_years(

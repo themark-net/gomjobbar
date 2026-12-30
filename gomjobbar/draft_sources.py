@@ -43,12 +43,12 @@ def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) ->
         "Use only these matching roles and saved answers.",
         "Do not invent other employers, projects, or skills.",
     ]
-    # Journal and private records stay out of model context (drafts may only
-    # use resume/public facts). They still count for the restricted scan.
-    # `roles` here is every match. `shown` is the draftable subset. The scan
-    # must keep the full list: swapping in `shown` would let a private role
-    # with a restricted term through.
+    # Journal and private records stay out of model context (Decision 0034).
+    # `roles` is the visible cap. The scan uses every match, including hidden
+    # roles that did not fit in that cap. Swapping the scan to `roles` would
+    # let a private role with a restricted term through.
     shown = [exp for exp in roles if draft_visible(exp)]
+    scan_roles = _ranked_role_matches(journal, job)
     matched_projects = _matching_projects(journal, job, visible_only=False)
     projects = [proj for proj in matched_projects if draft_visible(proj)][:4]
     if shown:
@@ -74,7 +74,7 @@ def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) ->
         "skills": skills,
         "text": text,
         "restricted_source": model_input_restricted_source(
-            roles, answers, skills, matched_projects
+            scan_roles, answers, skills, matched_projects
         ),
     }
 
@@ -178,7 +178,12 @@ def set_role_sentence(
     return {"ok": False, "error": "That role is not on the journal."}
 
 
-def matching_roles(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+def _ranked_role_matches(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every experience that shares words with the posting, best overlap first.
+
+    Hidden roles stay in this list. The restricted scan reads them even when
+    they are not one of the six drafted roles.
+    """
     posting = _tokens(_posting_text(job)) - _STOP
     if not posting:
         return []
@@ -191,7 +196,18 @@ def matching_roles(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[st
             continue
         ranked.append((len(overlap), exp))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [exp for _, exp in ranked[:6]]
+    return [exp for _, exp in ranked]
+
+
+def matching_roles(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+    """Visible matches, best first, at most six.
+
+    Hidden roles are dropped before the cap (Decision 0034). A private role
+    cannot push a visible role out of the resume, the context roles, or
+    draft_roles.
+    """
+    visible = [exp for exp in _ranked_role_matches(journal, job) if draft_visible(exp)]
+    return visible[:6]
 
 
 def matching_answers(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, str]]:

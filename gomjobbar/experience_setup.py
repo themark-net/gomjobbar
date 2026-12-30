@@ -57,11 +57,27 @@ def write_starter(path: str | Path, user: str, name: str = "", *, force: bool = 
 
 
 def load_document(path: str | Path) -> dict[str, Any]:
-    """Read and validate an experience document. Returns ok plus data or errors."""
+    """Read and validate an experience document. Returns ok plus data or errors.
+
+    Visibility is folded the same way as ``journal --set``: surrounding space
+    and case do not change the stored value (Decision 0034).
+    """
     result = validate_experience_file(path)
     if not result.get("ok"):
         return result
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    from .experience_schema import normalize_visibility_fields
+
+    errors = normalize_visibility_fields(data)
+    if errors:
+        return {
+            "ok": False,
+            "errors": errors,
+            "recovery": (
+                "Recovery: use public, resume, journal, or private, or leave visibility empty. "
+                "Nothing was submitted."
+            ),
+        }
     return {"ok": True, "data": data, "warnings": result.get("warnings") or []}
 
 

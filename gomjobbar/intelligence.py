@@ -1051,63 +1051,6 @@ class GomJobbar:
             logger.warning("DSPy job fit assessment failed; using heuristic fallback", error=str(exc)[:200])
             return self._heuristic_assess(user_key, job)
 
-    def _serialize_journal_for_assessment(self, journal: Dict[str, Any], *, max_catches: int = 15) -> str:
-        """Create a compact, evidence-rich text for the LLM from the journal.
-
-        Prioritizes achievements, raw_* source material, and recent raw_catches
-        from the catchbox (the low-friction accomplishment inbox).
-
-        This is the main bridge from the catchbox metadata work into the
-        intelligence/synthesis layer.
-        """
-        parts: list[str] = []
-        if name := journal.get("name"):
-            parts.append(f"Candidate: {name}")
-
-        if raw := (journal.get("raw_text") or journal.get("raw_linkedin") or journal.get("raw_source")):
-            parts.append("RAW SOURCE CONTEXT (use for accuracy):\n" + str(raw)[:2500])
-
-        from .draft_sources import draft_visible
-
-        visible_exps = [
-            exp
-            for exp in (journal.get("experiences") or [])
-            if isinstance(exp, dict) and draft_visible(exp)
-        ]
-        for exp in visible_exps[:8]:
-            title = exp.get("title", "")
-            company = exp.get("company", "")
-            achs = exp.get("achievements") or []
-            desc = "; ".join(achs) if achs else exp.get("description", "")
-            parts.append(f"• {title} at {company}: {desc}")
-
-        skills = journal.get("skills", [])
-        if skills:
-            skill_names: list[str] = []
-            for s in skills[:12]:
-                if isinstance(s, dict):
-                    skill_names.append(str(s.get("name") or ""))
-                else:
-                    skill_names.append(str(s))
-            parts.append(f"Skills: {', '.join(skill_names)}")
-
-        # Bring in recent catchbox notes (the new primary source of fresh, quantifiable accomplishments)
-        catches = journal.get("raw_catches", []) or []
-        recent_catches = catches[-max_catches:] if catches else []
-        if recent_catches:
-            parts.append("\nRECENT ACCOMPLISHMENT NOTES (from catchbox — raw, near-real-time):")
-            for c in recent_catches:
-                ts = c.get("ts", "")[:10]
-                subj = c.get("subject") or ""
-                body = (c.get("body") or "")[:600].replace("\n", " ")
-                thread_hint = ""
-                if c.get("in_reply_to") or c.get("references"):
-                    thread_hint = " [threaded]"
-                line = f"- [{ts}] {subj}{thread_hint}: {body}"
-                parts.append(line.strip())
-
-        return "\n".join(parts)
-
     def _heuristic_assess(self, user_key: str, job: Dict[str, Any]) -> Dict[str, Any]:
         """Keyword fallback scored from matching roles and skills, not the whole journal."""
         journal = self.get_journal(user_key) or {}

@@ -766,7 +766,7 @@ def _review_letter(tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Cap
     _offline(monkeypatch)
     GomJobbar().update_journal(USER, {"name": "Alex Example", "experiences": [_experience()]})
     art = tmp_path / "art"
-    art.mkdir()
+    art.mkdir(exist_ok=True)
     (art / "tailored_resume.md").write_text(
         "# Alex Example\n\n## Experience\n- Kept the platform running.\n",
         encoding="utf-8",
@@ -862,6 +862,30 @@ def test_outcome_warning_accepts_a_result_phrase(tmp_path, monkeypatch, capsys) 
         "The release queue cleared within a week.\n",
     )
     assert _OUTCOME not in out
+    routine = _review_letter(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        "The release handoff became routine.\n",
+    )
+    assert _OUTCOME not in routine
+
+
+def test_stock_opener_warning_is_the_first_sentence_only(tmp_path, monkeypatch, capsys) -> None:
+    later = _review_letter(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        "The queue cleared after the handoff. I am writing to apply for the role.\n",
+    )
+    assert _OPENER not in later
+    opening = _review_letter(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        "I am writing to apply for the role. The queue cleared after the handoff.\n",
+    )
+    assert _OPENER in opening
 
 
 def test_journal_set_folds_visibility_and_rejects_unknown_values(

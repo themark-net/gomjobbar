@@ -1,17 +1,18 @@
-# Gom Jobbar: pending handoff (`main` at `d766127`, 2026-12-25)
+# Gom Jobbar: pending handoff (`bot/visibility-followups`, based on `6b8eda8`)
 
-**Purpose:** Let another model or harness take over from `main` alone, without chat history.
+**Purpose:** Let another model or harness take over from this branch alone, without chat history.
 
 ## Current state
 
-- Tip before this B-0001 walk: `main` `d766127aad376580d771de029afb90df0ecc37ff`, "fix(cli): exclude dismissed rows from --closed, normalize --db paths, fix FIFO message".
+- This follow-up sits on `bot/visibility-followups`, based on `main` `6b8eda80871895b61fcbc7030fcd4dc8ee9d3b10` ("fix: gate restricted projects and hide private records across drafts"). Decision 0034 records that private means private.
+- Tip before the B-0001 walk: `main` `d766127aad376580d771de029afb90df0ecc37ff`, "fix(cli): exclude dismissed rows from --closed, normalize --db paths, fix FIFO message".
 - Since the initial public Apache 2.0 release (`e36018e`, 2026-12-18), the public history includes the Decision 0033 gates, fresh-user onboarding, application list views, and the B-0016 to B-0019 follow-ups. See "What is on `main`" below and `CHANGELOG.md`.
 - The public history starts at `e36018e`, so earlier development branches, commits, pull requests, and issue numbers are not part of this repository.
 - License: Apache 2.0. See `LICENSE` and `NOTICE` (copyright Mark Pleake). `pyproject.toml` declares `Apache-2.0`. Third-party attribution for the ai-job-search port is in `THIRD_PARTY_NOTICES.md`.
 - Version: 0.2.0 (`pyproject.toml`). The README lists the shipped features and the backlog is in `docs/TODO.md`.
 - This repository holds the tool, docs, and synthetic fixtures only. User data (journal database, capture files, drafts, application rows, `.env`) lives outside the repository in the folder named by `GOMJOBBAR_DATA_DIR`, or `${XDG_DATA_HOME:-$HOME/.local/share}/gomjobbar` when it is unset. `JOURNAL_DB_PATH` still wins for the database file, and `--db PATH` overrides both for one run. Keep personal data out of git. The root `experience/` folder is gitignored.
 - The tool never submits an application (Decision 0006). The person reviews every draft and submits it.
-- Checks on this B-0001 branch: the full `./scripts/ci-local.sh` run passed (ruff clean, pyright 0 errors, 1,738 pytest passing, secret scan clean). The walk used synthetic data only and did not submit.
+- Checks on this branch: the full `./scripts/ci-local.sh` run passed after the visibility follow-up (ruff clean, pyright 0 errors, 1,768 pytest passing, secret scan clean). The walk used synthetic data only and did not submit.
 
 ## What is on `main`
 
@@ -31,6 +32,7 @@ Added since the public release (10 commits):
 - CLI ergonomics and application list views (`ab7bd3b`, `10cb6a4`, `bec373b`): `applications follow-up` skips rejected and withdrawn rows. `--db PATH` selects the journal database for one run; passing it more than once with different paths, or with a parent folder that does not exist, exits non-zero without writing. `applications list` prints each row id, and `applications stage` and `applications outcome` accept `--id` instead of `--url`. Closed rows show no `follow_up_due`. `applications list --closed` shows only closed applications and `--all` adds rows whose stage is rejected or withdrawn; the default list is unchanged. See `docs/modules/applications.md` and `docs/modules/cli.md`.
 - B-0001 sim-dogfood walk (this branch): heuristic review keeps journal role dates and stops employer names at the sentence; `applications track` copies company from a matching mailbox lead. Regression tests: `tests/test_b0001_sim_loop.py`.
 - Story-shaped cover letters (`bot/story-letters`): offline `cover_letter.md` tells one or two stories (situation, action, outcome) from experiences or projects whose visibility is `resume`, `public`, or unset. A story with no outcome is skipped and the letter asks what the result was. It does not invent an outcome and it does not paste achievement bullets. Review adds suggestions when `cover_letter.md` reads as a fact list. Those suggestions do not change PASS to FAIL. Years, dates, and phone-like groups are not treated as metrics, and a result phrase such as "cleared within a week" counts as an outcome. Optional `situation`, `action`, and `outcome` fields sit on experiences and projects. Experiences also have optional `visibility`. `journal` and `private` experiences and projects stay stored and stay out of the tailored resume, fact sheet, ATS evidence, synthesis roles, review, and model calls. The restricted-input scan still sees them, including matching projects. No new top-level journal key. See `docs/modules/intelligence.md`, `docs/modules/review.md`, and `docs/modules/experience.md`.
+- Visibility follow-up (Decision 0034, this branch): hidden roles are dropped before the six-role cap, so they cannot crowd a visible role out of the resume, `matched_roles`, or `draft_roles`. Review does not count a hidden number or employer as evidence. Asks do not draft from a hidden experience. `experience load` folds visibility the same way as `journal --set`. A journal with no visibility fields gets a `## Projects` section in `tailored_resume.md` when a project matches, and project and story text in `fact_sheet.md`. The unused `_serialize_journal_for_assessment` helper is gone. Numeric grounding ignores bare years, date parts, and phone digit groups. The stock-opener warning is the first sentence only. "became routine" counts as an outcome.
 
 ## Privacy gate: frozen
 
@@ -52,6 +54,8 @@ Other known deferrals:
 
 - Redirect and private-address checks on `load_job_from_url` are deferred until a later decision names the rule (Decision 0028).
 - JobSpy, Playwright, logins and cookies, HTML scrapers, Remote In Tech import (T-0027), and auto-submit stay out of scope. See `docs/TODO.md`.
+- The cover-letter skill warning still looks for a comma list or a run of short bullets. A comma-less prose list of tools is not warned. Scanning the whole letter would also flag an ordinary story that names several tools, so that warning stays deferred.
+- Heuristic review still flags the posting company's name when the sentence is not explicit target-application phrasing (for example a bare "at Example Corp" that is not "applying for the role at Example Corp"). That base-only case stays deferred. Past-tense and tenure cues still defeat the exemption.
 
 ## Next up
 

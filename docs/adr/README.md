@@ -43,6 +43,7 @@ Do **not** create parallel `docs/adr/NNNN-*.md` files unless a new decision migr
 | [0031](../DECISIONS.md#decision-0031-freeze-the-privacy-gate-at-rc-10-2026-11-24) | Freeze the privacy gate at rc-10 | Accepted | 2026-11-24 |
 | [0032](../DECISIONS.md#decision-0032-experience-graph-is-an-optional-layer-on-the-journal-2026-11-25) | Experience graph is an optional layer on the journal | Accepted | 2026-11-25 |
 | [0033](../DECISIONS.md#decision-0033-deterministic-eligibility-gates-before-tailor-and-handoff-2026-12-17) | Deterministic eligibility gates before tailor and handoff | Accepted | 2026-12-17 |
+| [0034](../DECISIONS.md#decision-0034-private-means-private-2026-12-30) | Private means private | Accepted | 2026-12-30 |
 
 ## How to add a decision
 

@@ -56,7 +56,8 @@ def test_heuristic_review_leaves_metric_and_year_byte_identical(tmp_path: Path, 
     assert all(edit.get("new_string") is None for edit in flags)
     blob = json.dumps(flags)
     assert "12" in blob
-    assert "2019" in blob
+    # A bare year is not an unsupported metric. 12+ still is.
+    assert "2019" not in blob
     revision = report["revision"]
     assert revision["applied"] is False
     assert revision["verified"] is False

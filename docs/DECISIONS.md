@@ -994,6 +994,27 @@ A hard failure blocks `job intake --track`, `tailor`, `prepare`, `packs write`, 
 
 **References:** `gomjobbar/gates.py`, `gomjobbar/cli.py` (`gate`, and the hooks on intake, tailor, prepare, pdf, packs write, rank), `docs/modules/gates.md`, Decision 0006, Decision 0027.
 
+## Decision 0034: Private means private (2026-12-30)
+
+**Status:** Accepted
+**Date:** 2026-12-30
+
+Experiences and projects can be marked `journal` or `private` (Decision 0032). A person who sets that expects the record to stay out of anything they might send or that a model might read. Leaving it in a score, a review note, or an application answer would still quote it.
+
+**Decision:** Experiences and projects marked `private` or `journal` are kept off everything that leaves the journal: the tailored resume, the fact sheet, ATS audits, `synthesis.json`, review output, the cover letter, and model context. Unset or empty visibility stays visible, so an older journal with no visibility fields still drafts. The records stay stored on the journal (Decision 0002).
+
+**Rationale:** Users expect private to mean private. The rule is one filter, `draft_visible`, applied at each output. It is small and reversible: a later decision can narrow the surfaces without a new store.
+
+Rejected alternatives:
+
+- Omit private text from the letter only, and still use it for scoring, review, and asks. Rejected: the score, the review note, or the drafted answer would still quote the private record.
+- Delete private records from the journal. Rejected: the person still wants them stored for their own notes.
+- Treat unset visibility as hidden until the person opts in. Rejected: existing journals have no visibility field and must keep producing a resume, including a `## Projects` section when a project matches.
+
+**Consequences:** Hidden records are not evidence for review grounding and are not a source for an ask draft. They are dropped before the six-role draft cap, so a private role cannot push a visible role out of the resume, `matched_roles`, or `draft_roles`. The restricted-input scan still reads every matching hidden role and project, and a restricted term there still blocks a model call (Decision 0030). `journal --set`, `journal --merge`, and `experience load` store a known visibility in lowercase without surrounding space, and they refuse an unknown or non-string value without writing.
+
+**References:** `gomjobbar/draft_sources.py`, `gomjobbar/review.py`, `gomjobbar/asks.py`, `gomjobbar/fact_sheet.py`, `gomjobbar/intelligence.py`, `gomjobbar/experience_setup.py`, `docs/modules/intelligence.md`, Decision 0002, Decision 0030, Decision 0032.
+
 ## How to Add a New Decision
 
 1. Prefer the portable `/adr` skill (it appends here when `docs/DECISIONS.md` exists).

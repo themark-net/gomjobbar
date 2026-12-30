@@ -82,6 +82,7 @@ UI Fit/Tailor and CLI → `GomJobbar.asks_*` → `asks.py` → `ExperienceJourna
 - Operate-or-FAIL on identify / fill / create / file / Pick.
 - Filed/drafted + valid `sticky:{id}` survive re-identify (0017). Open asks may still exact-fp map.
 - Near never writes reuse/draft without Pick / `--sticky-id` (0018).
+- `identify` does not draft an answer from an experience marked `journal` or `private` (Decision 0034). A hidden record stays stored and is not quoted.
 - One primary CTA per miss row; near strip primary is **Pick selected**; Continue-with-warn only on the Fit gate.
 - Post–Phase I miss-path regression (`tests/test_asks_miss_regression.py`, design 43–45) must stay green on tip ≥ `a5a9621`.
 
