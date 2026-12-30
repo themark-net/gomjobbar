@@ -10,6 +10,14 @@ The three vectors are:
 
 Closed lists live in `gomjobbar/experience_schema.py`. Existing journals without these fields still load through `JournalData.from_dict`.
 
+## Cover-letter story (optional)
+
+Experiences and projects may carry three optional strings: `situation`, `action`, and `outcome`. Experiences may also carry `visibility` (`public`, `resume`, `journal`, or `private`), the same closed list skills and projects already use. Empty strings mean that part was not recorded.
+
+The offline cover letter uses a story only when all three strings are present and visibility is `resume`, `public`, or unset. `journal` and `private` stay out of the letter. A missing outcome is named as a question. The letter does not invent one, and it does not paste achievement bullets. Metrics stay on the resume unless the stored outcome already states that number.
+
+`JournalData` keeps these fields because they are declared on `Experience` and `Project`. Pydantic's default is `extra="ignore"` (unlike `JobPosting`, which sets `extra="allow"`), so an undeclared key on an experience is still dropped on `from_dict` / `to_dict`. Raw journal JSON keeps whatever was stored until something rewrites the blob through `JournalData`. No new top-level key was added. `gomjobbar.experience/v1` stays a closed top-level set. Old documents still validate.
+
 ```bash
 gomjobbar experience validate PATH/to/document.json
 ```

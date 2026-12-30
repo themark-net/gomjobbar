@@ -3,7 +3,9 @@
 The journal stays raw JSON (Decision 0002). Skills still keep evidence (D-0004).
 This module validates an optional, backward-compatible shape: skills, projects,
 and contexts, with layer, depth, years, scope, integration role, adjacency,
-evidence, and visibility. Existing journals without those fields still load.
+evidence, and visibility. Experiences and projects may also carry an optional
+situation, action, and outcome for a cover letter, and experiences may carry
+visibility. Existing journals without those fields still load.
 """
 
 from __future__ import annotations
@@ -132,8 +134,10 @@ def validate_experience_document(data: dict[str, Any]) -> dict[str, Any]:
         errors.extend(_check_string_list(context.skill_refs, f"{prefix}.skill_refs"))
 
     for index, exp in enumerate(journal.experiences):
+        prefix = f"experiences[{index}]"
         if not (exp.company or "").strip():
-            errors.append(f"experiences[{index}]: company is required")
+            errors.append(f"{prefix}: company is required")
+        errors.extend(_check_visibility(exp.visibility, prefix))
 
     return {"ok": not errors, "errors": errors, "document": journal.to_dict() if not errors else None}
 

@@ -6,6 +6,7 @@ How this fails:
 - Every matching role is empty and tailor still writes a passing resume.
 - A saved sentence is ignored on the next generate.
 - Offline tailor or prepare leaves cover_letter.md missing, empty, or equal to the summary.
+- The offline letter pastes the saved sentence or an achievement bullet.
 - A planted banned term still exits 0 or marks the package PASS.
 - A clean draft is blocked.
 
@@ -142,7 +143,9 @@ def test_generate_refuses_an_empty_role_until_the_sentence_is_saved(
     resume = (out / "tailored_resume.md").read_text(encoding="utf-8")
     letter = (out / "cover_letter.md").read_text(encoding="utf-8")
     assert SENTENCE in resume
-    assert SENTENCE in letter
+    assert SENTENCE not in letter
+    assert "no outcome" in letter.lower()
+    assert "I am writing about" not in letter
     assert "offline stub" in letter.lower()
     package = json.loads((out / "synthesis.json").read_text(encoding="utf-8"))
     assert package["status"] == "PASS"
@@ -164,8 +167,13 @@ def test_offline_tailor_and_prepare_write_a_real_letter(
     package = json.loads((out / "synthesis.json").read_text(encoding="utf-8"))
     assert resume.strip()
     assert letter.strip()
-    assert SENTENCE in letter
-    assert "Ran the on-call rotation" in letter
+    assert SENTENCE in resume
+    assert "Ran the on-call rotation" in resume
+    assert SENTENCE not in letter
+    assert "Ran the on-call rotation" not in letter
+    assert "no outcome" in letter.lower()
+    assert "I am writing to apply" not in letter
+    assert "I am writing about" not in letter
     assert "offline stub" in letter.lower()
     assert "no LLM" in letter
     assert letter.strip() != str(package.get("tailored_summary") or "").strip()
@@ -191,7 +199,9 @@ def test_offline_tailor_and_prepare_write_a_real_letter(
     assert len(letters) == 1
     assert len(resumes) == 1
     prepared_letter = letters[0].read_text(encoding="utf-8")
-    assert SENTENCE in prepared_letter
+    assert SENTENCE not in prepared_letter
+    assert "Ran the on-call rotation" not in prepared_letter
+    assert "no outcome" in prepared_letter.lower()
     assert "offline stub" in prepared_letter.lower()
     assert not text_has_banned_term(prepared_letter)
 

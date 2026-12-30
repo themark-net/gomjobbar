@@ -60,6 +60,25 @@ _TARGET_APPLICATION = re.compile(
     re.I | re.S,
 )
 _REASONS = {"grounding", "targeting", "style"}
+_FORMULAIC_OPENER = re.compile(
+    r"(?i)\b(?:"
+    r"i am writing to apply"
+    r"|i am writing about"
+    r"|i am writing to express"
+    r"|i am writing this letter"
+    r"|the lines below are copied"
+    r"|i am pleased to (?:apply|submit)"
+    r"|please accept this letter"
+    r")\b"
+)
+_OUTCOME_LANGUAGE = re.compile(
+    r"(?i)\b(?:"
+    r"outcome|result|resulted|results|as a result|so that|led to|"
+    r"afterward|afterwards|unblocked|recovered|restored|shipped|"
+    r"because of (?:that|this)|which meant|ended up"
+    r")\b"
+)
+_COPY_MIN = 20
 _DRAFT_FILES = ("tailored_resume.md", "cover_letter.md")
 _EVIDENCE_ROLE_KEYS = (
     "title",
@@ -70,6 +89,9 @@ _EVIDENCE_ROLE_KEYS = (
     "description",
     "achievements",
     "skills",
+    "situation",
+    "action",
+    "outcome",
 )
 _EVIDENCE_SKILL_KEYS = ("name", "years_used", "aliases", "evidence", "category", "proficiency")
 _EVIDENCE_EDU_KEYS = ("institution", "degree", "field", "start_date", "end_date", "location")
@@ -83,6 +105,10 @@ _EVIDENCE_PROJECT_KEYS = (
     "skills",
     "start_date",
     "end_date",
+    "summary",
+    "situation",
+    "action",
+    "outcome",
 )
 
 
@@ -241,6 +267,78 @@ def _employer_is_grounded(
     if name.casefold() in _candidate_employers(journal):
         return True
     return _posting_company_is_target(text, match, job)
+
+
+def _copy_snippets(cv: str, journal: dict[str, Any] | None) -> list[str]:
+    """Resume bullets and journal achievement or description lines a letter might paste."""
+    found: list[str] = []
+    for line in (cv or "").splitlines():
+        stripped = line.strip()
+        if stripped[:1] in "-*":
+            text = stripped.lstrip("-*").strip()
+            if len(text) >= _COPY_MIN:
+                found.append(text)
+    for key in ("experiences", "projects"):
+        for row in (journal or {}).get(key) or []:
+            if not isinstance(row, dict):
+                continue
+            for item in row.get("achievements") or []:
+                text = " ".join(str(item).split())
+                if len(text) >= _COPY_MIN:
+                    found.append(text)
+            for field in ("description", "summary"):
+                text = " ".join(str(row.get(field) or "").split())
+                if len(text) >= 40:
+                    found.append(text)
+    return found
+
+
+def _verbatim_copies(letter: str, snippets: list[str]) -> int:
+    hay = " ".join((letter or "").split()).casefold()
+    seen: set[str] = set()
+    count = 0
+    for snippet in snippets:
+        key = " ".join(snippet.split()).casefold()
+        if len(key) < _COPY_MIN or key in seen:
+            continue
+        seen.add(key)
+        if key in hay:
+            count += 1
+    return count
+
+
+def _cover_letter_shape_notes(
+    letter: str,
+    cv: str,
+    journal: dict[str, Any] | None,
+) -> list[str]:
+    """Warn when a cover letter reads as a fact list. Does not change review status."""
+    text = letter or ""
+    notes: list[str] = []
+    if _verbatim_copies(text, _copy_snippets(cv, journal)):
+        notes.append("Warning: cover_letter.md copies resume or journal bullets.")
+    if _FORMULAIC_OPENER.search(text):
+        notes.append("Warning: cover_letter.md opens with a stock application line.")
+    if len(find_lexicon_terms(text)) >= 4:
+        notes.append("Warning: cover_letter.md reads as a list of skills or tools.")
+    if len(_NUM.findall(text)) >= 3:
+        notes.append("Warning: cover_letter.md uses several numbers; metrics belong on the CV.")
+    if text.strip() and not _OUTCOME_LANGUAGE.search(text):
+        notes.append("Warning: cover_letter.md does not say what changed.")
+    return notes
+
+
+def _append_shape_notes(
+    suggestions: list[str],
+    letter: str,
+    cv: str,
+    journal: dict[str, Any] | None,
+) -> list[str]:
+    merged = list(suggestions)
+    for note in _cover_letter_shape_notes(letter, cv, journal):
+        if note not in merged:
+            merged.append(note)
+    return merged
 
 
 def _heuristic_parts(
@@ -484,6 +582,7 @@ def _prompt(cv: str, letter: str, journal: dict[str, Any] | None, job: dict[str,
             "Return JSON: {\"edits\": [{\"file\", \"old_string\", \"new_string\", \"reason\"}], \"suggestions\": [string]}",
             "reason must be grounding, targeting, or style.",
             "Do not invent employers, titles, dates, or numbers that are not in the journal.",
+            "If the cover letter is a fact list (skill names, pasted bullets, many numbers, a stock opener, or no outcome), name that in suggestions. Do not fail the review only for that.",
             "",
             "JOB",
             json.dumps(job or {}, ensure_ascii=False),
@@ -654,6 +753,12 @@ def review_texts(
                 ]
                 if extra_notes:
                     suggestions = [*suggestions, *extra_notes]
+                suggestions = _append_shape_notes(
+                    suggestions,
+                    updated["cover_letter.md"],
+                    updated["tailored_resume.md"],
+                    journal,
+                )
                 counts: dict[str, int] = {}
                 for edit in applied:
                     name = str(edit.get("file") or "")
@@ -688,6 +793,7 @@ def review_texts(
                 status = "REVIEW"
 
     edits, suggestions = _heuristic_parts(cv, letter, journal, job)
+    suggestions = _append_shape_notes(suggestions, letter, cv, journal)
     heuristic_warnings = require_clear_for_model(
         *_model_scan_texts(cv, letter, journal, job, note)
     )

@@ -110,10 +110,12 @@ def append_role(journal: dict[str, Any], *, title: str, company: str = "") -> di
 
 
 def role_needs_sentence(exp: dict[str, Any] | None) -> bool:
-    """True when a role has neither a description nor an achievement."""
+    """True when a role has no description, achievement, or story part."""
     if not isinstance(exp, dict):
         return False
     if str(exp.get("description") or "").strip():
+        return False
+    if any(str(exp.get(key) or "").strip() for key in ("situation", "action", "outcome")):
         return False
     return not any(str(item).strip() for item in (exp.get("achievements") or []))
 
@@ -250,9 +252,21 @@ def _role_line(exp: dict[str, Any]) -> str:
     title = str(exp.get("title") or "Role").strip()
     company = str(exp.get("company") or "").strip()
     header = title + (f" at {company}" if company else "")
+    visibility = str(exp.get("visibility") or "").strip()
+    if visibility:
+        header = f"{header} [visibility: {visibility}]"
+    story = [
+        f"{key}: {text}"
+        for key in ("situation", "action", "outcome")
+        if (text := str(exp.get(key) or "").strip())
+    ]
     achs = [str(item).strip() for item in (exp.get("achievements") or []) if str(item).strip()]
-    desc = "; ".join(achs) if achs else str(exp.get("description") or "").strip()
-    return f"• {header}: {desc}" if desc else f"• {header}"
+    legacy = "; ".join(achs) if achs else str(exp.get("description") or "").strip()
+    parts = ["; ".join(story)] if story else []
+    if legacy:
+        parts.append(legacy)
+    body = ". ".join(parts)
+    return f"• {header}: {body}" if body else f"• {header}"
 
 
 def _role_blob(exp: dict[str, Any]) -> str:
@@ -264,6 +278,9 @@ def _role_blob(exp: dict[str, Any]) -> str:
             str(exp.get("title") or ""),
             str(exp.get("company") or ""),
             str(exp.get("description") or ""),
+            str(exp.get("situation") or ""),
+            str(exp.get("action") or ""),
+            str(exp.get("outcome") or ""),
             " ".join(str(item) for item in (exp.get("achievements") or [])),
             " ".join(skills),
         ]

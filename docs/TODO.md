@@ -162,6 +162,7 @@ No open P1 implementation. T-0022 stays parked unless a fetch walk dead-ends. T-
 | 2026-12-20 | **Fresh-user onboarding and packaging** (B-0009, B-0010, B-0011) | `582b87d`, `acbac10`, `dc50619`: `experience init`, `experience load`, `experience eligibility`, `applications outcome`, `journal --merge`; `uv sync` installs the command; `tests/test_fresh_user_e2e.py` |
 | 2026-12-20 | **CLI ergonomics** (B-0014, B-0015) | `10cb6a4`: `--db`, `--id` for `applications stage` and `applications outcome`, no `follow_up_due` on closed rows |
 | 2026-12-20 | **Closed and all application list views** (B-0012) | `bec373b`: `applications list --closed` / `--all`; duplicate and missing-parent `--db` checks; `tests/test_slice8_closed_view_and_polish.py` |
+| 2026-12-30 | **Story-shaped cover letters** | Offline `cover_letter.md` tells one or two situation/action/outcome stories, or names a missing outcome and asks. Review warns when a letter reads as a fact list and does not FAIL for that. Optional story fields on experiences and projects. `tests/test_story_letters.py` |
 
 ---
 

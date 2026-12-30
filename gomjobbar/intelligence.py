@@ -178,57 +178,14 @@ def offline_cover_letter(
     journal: Dict[str, Any] | None,
     job: Dict[str, Any] | None = None,
 ) -> str:
-    """Heuristic cover_letter.md stub from the journal and the job.
+    """Heuristic cover letter from one or two journal stories.
 
     Used when no LLM wrote a letter. Never claims LLM quality.
-    The body is the matching roles, not a pasted summary and not an empty file.
+    Does not paste achievement bullets or invent an outcome.
     """
-    j = journal or {}
-    job = job or {}
-    name = str(j.get("name") or "Candidate").strip() or "Candidate"
-    title = str(job.get("title") or "the role").strip() or "the role"
-    company = str(job.get("company") or "").strip()
-    role_name = f"{title} at {company}" if company else title
-    lines: list[str] = [
-        f"# Cover letter: {name}",
-        "",
-        "_offline stub: built from the journal and this job (no LLM)._",
-        "",
-        "Hello,",
-        "",
-        f"I am {name}. I am writing about {role_name}.",
-        "The lines below are copied from journal roles that match this posting.",
-        "This file is an offline stub for a human to edit. It is not an LLM draft.",
-        "",
-    ]
-    from .draft_sources import matching_roles
+    from .story_letter import build_offline_cover_letter
 
-    scoped = bool(job.get("description") or job.get("requirements"))
-    experiences = matching_roles(j, job) if scoped else (j.get("experiences") or [])
-    wrote = False
-    for exp in experiences:
-        if not isinstance(exp, dict):
-            continue
-        etitle = str(exp.get("title") or "Role").strip() or "Role"
-        ecompany = str(exp.get("company") or "").strip()
-        header = etitle + (f" at {ecompany}" if ecompany else "")
-        desc = str(exp.get("description") or "").strip()
-        achs = [str(item).strip() for item in (exp.get("achievements") or []) if str(item).strip()]
-        if not desc and not achs:
-            continue
-        lines.append(f"In {header}:")
-        if desc:
-            lines.append(desc)
-        for ach in achs:
-            lines.append(f"- {ach}")
-        lines.append("")
-        wrote = True
-    if not wrote:
-        lines.append("No matching journal role has a description or an achievement yet.")
-        lines.append("")
-    lines.append("Nothing in this file was submitted.")
-    lines.append("")
-    return "\n".join(lines).strip() + "\n"
+    return build_offline_cover_letter(journal, job)
 
 
 def _restricted_input_package(job: Dict[str, Any]) -> Dict[str, Any]:
@@ -1653,13 +1610,19 @@ class GomJobbar:
                     Port/adapt key principles from retired-code/calude-ts/src/dspy/generateTargetedResume.ts
                     and applicationQuestionAnswerer.ts:
                     - Natural keyword optimization for ATS + human appeal
-                    - Prioritize most relevant quantified achievements
+                    - Prioritize most relevant quantified achievements on the resume
                     - Truthful to source journal/raw_catches (no fabrication)
                     - Clean simple markdown sections
-                    - Short compelling cover letter narrative + 1-2 example Q&A
+                    - Cover letter: 1-2 stories, each situation then action then outcome,
+                      from facts whose visibility is resume, public, or unset.
+                      Never invent a situation or an outcome. If the outcome is missing,
+                      skip that story or ask. No skill lists, no "I am writing to apply"
+                      or "I am writing about", no pasted resume bullets. Leave numbers
+                      on the resume unless the journal outcome already states that number.
+                    - 1-2 example Q&A
                     """
                     candidate_context: str = dspy.InputField(
-                        desc="Matching journal roles and saved answers for this posting only"
+                        desc="Matching journal roles and saved answers for this posting only. A role may include visibility and situation, action, outcome."
                     )
                     job_posting: str = dspy.InputField(desc="Target job title + full description + requirements")
                     fit_assessment: str = dspy.InputField(desc="Fit reasoning, missing skills, strength areas")
@@ -1668,7 +1631,16 @@ class GomJobbar:
                         desc="Complete, self-contained Markdown resume draft tailored to this job. Use ## Summary, ## Experience (rewritten bullets for relevance), ## Skills (prioritized), ## Education. Keep truthful and quantified."
                     )
                     cover_letter_draft: str = dspy.OutputField(
-                        desc="Concise 1-paragraph cover/motivation letter (or short email) that directly addresses why this candidate for this role, using specific evidence from the journal."
+                        desc=(
+                            "Cover letter of 1-2 stories. Each story is situation, then action, then outcome, "
+                            "using only journal facts whose visibility is resume, public, or unset. "
+                            "Do not use a fact marked journal or private. "
+                            "Do not invent a situation or an outcome. If the outcome is missing, skip that story "
+                            "or ask the person, and do not make one up. "
+                            "No skill or tool list, no formulaic opener such as 'I am writing to apply' or "
+                            "'I am writing about', and no pasted resume bullets. "
+                            "Leave metrics on the resume unless one number is already the stated outcome."
+                        )
                     )
                     example_qa: list[str] = dspy.OutputField(
                         desc="1-3 example answers to typical application questions (e.g. 'Why us?', 'Tell us about a challenge'). Each as a short string 'Q: ... A: ...'."

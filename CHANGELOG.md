@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] (story-shaped cover letters)
+
+### Changed
+
+- Offline `cover_letter.md` is no longer a paste of matching role descriptions and achievement bullets. It tells one or two stories (situation, action, outcome) from experiences or projects whose visibility is `resume`, `public`, or unset. A story with no outcome is skipped and named as a question. The letter does not invent that outcome, list skills, or open with "I am writing to apply" or "I am writing about".
+- The targeted-materials prompt asks the model for the same story shape on the cover letter. The resume still carries the facts and the metrics.
+- Review warns on `cover_letter.md` when the letter reads as a fact list (copied bullets, a stock opener, many skill names, several numbers, or no outcome language). Those notes stay suggestions. They do not turn a passing review into FAIL, and number and employer grounding is unchanged.
+
+### Added
+
+- Optional `situation`, `action`, and `outcome` strings on experiences and projects, and optional `visibility` on experiences (the same closed list as skills and projects). No new top-level journal key. Old documents still validate. See `docs/modules/experience.md`.
+- `tests/test_story_letters.py` covers the offline tailor letter, a story with no outcome, journal and private text left out of the letter, and review warnings on a fact-list letter.
+
 ## [Unreleased] (B-0001 sim-dogfood loop)
 
 ### Fixed

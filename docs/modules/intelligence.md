@@ -75,6 +75,12 @@ LLM: set `GROK_API_KEY` / `XAI_API_KEY` **or** `USE_OLLAMA=true` (+ model/host).
 
 Home shows `format_send_check` as a caption. It does not block writing local files and it does not submit.
 
+### Cover letter
+
+A letter is one or two stories. Each story is a situation, an action, and an outcome already stored on an experience or a project. Visibility must be `resume`, `public`, or unset. Records marked `journal` or `private` are left out. The offline letter is deterministic and says it is an offline stub. It does not open with "I am writing to apply" or "I am writing about", does not list skills, and does not copy achievement bullets. Numbers stay on the resume unless the stored outcome already includes that number.
+
+When a relevant story has no outcome, that story is skipped. The letter names the role or project and asks what the result was. It does not invent an outcome. The same rules are on the `GenerateTargetedMaterials` cover-letter field, so a model draft is asked to follow them. The resume stub still lists the facts.
+
 ## Configuration / variables
 
 | Name | Where | Purpose |
@@ -104,7 +110,7 @@ Lazy LM: `GomJobbar.lm` property calls `configure_llm()` only on first intellige
 | `synthesize_for_job` | Tailored summary/bullets/themes/gaps |
 | `generate_tailored_application` | Full package + resume MD + cover + `fact_sheet_draft` + qa. REVIEW when every matching role has no sentence (fact sheet draft stays empty). FAIL when the resume, letter, or fact sheet hits the banned-term scan. |
 | `offline_resume_from_experiences` | Heuristic non-empty `tailored_resume.md` stub when LLM is down (Phase E) |
-| `offline_cover_letter` | Heuristic `cover_letter.md` stub from the journal and the job. Labeled as an offline stub. Not a pasted summary. |
+| `offline_cover_letter` | Heuristic `cover_letter.md` from one or two stories (situation, action, outcome) on resume-visible experiences or projects. Labeled as an offline stub. Does not paste achievement bullets. If no story is complete, the letter names the missing part and asks. |
 | `build_fact_sheet` (`gomjobbar/fact_sheet.py`) | Offline `fact_sheet.md`. Journal wording and posting requirements only. No LLM. |
 | `send_check` / `format_send_check` | Structural sendable/not-sendable on the tailor package (`resume_check.py`, T-0020). Advisory. |
 | `distill_catches` | raw_catches → experiences / journal `job_leads` (Apply is HITL) |

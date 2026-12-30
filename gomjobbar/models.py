@@ -22,6 +22,12 @@ class Experience(BaseModel):
     description: str
     achievements: list[str] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
+    # Optional cover-letter story. Empty means that part is missing.
+    # Pydantic's default extra="ignore" drops undeclared keys on load.
+    situation: str = ""
+    action: str = ""
+    outcome: str = ""
+    visibility: str = ""
     references: list[Reference] = Field(default_factory=list)
 
 
@@ -84,6 +90,10 @@ class Project(BaseModel):
     id: str = ""
     name: str
     summary: str = ""
+    # Optional cover-letter story. Same meaning as on Experience.
+    situation: str = ""
+    action: str = ""
+    outcome: str = ""
     layers: list[str] = Field(default_factory=list)
     skill_refs: list[str] = Field(default_factory=list)
     context_refs: list[str] = Field(default_factory=list)
