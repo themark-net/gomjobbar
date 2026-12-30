@@ -16,6 +16,8 @@ Experiences and projects may carry three optional strings: `situation`, `action`
 
 The offline cover letter uses a story only when all three strings are present and visibility is `resume`, `public`, or unset. `journal` and `private` stay out of the letter. A missing outcome is named as a question. The letter does not invent one, and it does not paste achievement bullets. Metrics stay on the resume unless the stored outcome already states that number.
 
+The same visibility rule covers every draft, not only the letter. `journal` and `private` experiences and projects stay stored on the journal. They are left out of the tailored resume, fact sheet, ATS evidence, synthesis `matched_roles` and `draft_roles`, review evidence, and any tailor or review model call. Unset and empty visibility stay visible. Surrounding space and letter case do not matter (` Public ` is public). A non-string visibility is hidden when drafting. `journal --set` and `--merge` fold a known value to lowercase and refuse an unknown or non-string value without writing. The restricted-input scan still reads hidden matching roles and projects, so a private record that contains a restricted term blocks the draft and no model is called.
+
 `JournalData` keeps these fields because they are declared on `Experience` and `Project`. Pydantic's default is `extra="ignore"` (unlike `JobPosting`, which sets `extra="allow"`), so an undeclared key on an experience is still dropped on `from_dict` / `to_dict`. Raw journal JSON keeps whatever was stored until something rewrites the blob through `JournalData`. No new top-level key was added. `gomjobbar.experience/v1` stays a closed top-level set. Old documents still validate.
 
 ```bash

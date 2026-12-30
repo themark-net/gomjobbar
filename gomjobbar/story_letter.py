@@ -12,8 +12,9 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .draft_sources import draft_visible
+
 _STORY_KEYS = ("situation", "action", "outcome")
-_VISIBLE = frozenset({"", "resume", "public"})
 _WORD = re.compile(r"[a-z0-9+#]{4,}")
 _STOP = frozenset(
     {
@@ -125,7 +126,7 @@ def _candidates(
     ranked: list[tuple[int, str, dict[str, Any]]] = []
     for kind, key in (("experience", "experiences"), ("project", "projects")):
         for record in journal.get(key) or []:
-            if not isinstance(record, dict) or not _letter_visible(record):
+            if not isinstance(record, dict) or not draft_visible(record):
                 continue
             overlap = _tokens(_record_blob(record)) & posting
             if posting and not overlap:
@@ -133,11 +134,6 @@ def _candidates(
             ranked.append((len(overlap) if posting else 1, kind, record))
     ranked.sort(key=lambda item: item[0], reverse=True)
     return ranked
-
-
-def _letter_visible(record: dict[str, Any]) -> bool:
-    visibility = str(record.get("visibility") or "").strip().casefold()
-    return visibility in _VISIBLE
 
 
 def _has_substance(record: dict[str, Any], parts: dict[str, str]) -> bool:

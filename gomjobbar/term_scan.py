@@ -103,7 +103,7 @@ _RECOVERY_HINTS = {
     "tracker_addition": "Edit the tracker field that is not the posting title or company.",
     "career_ops_report_seed": "Edit the journal or synthesis text in the report seed.",
     "ats_audit": "Edit the journal evidence quoted in the ATS audit.",
-    "model_input": "Edit the journal role, skill, or saved answer that matches this posting. No model was called.",
+    "model_input": "Edit the journal role, project, skill, or saved answer that matches this posting. No model was called.",
     "research_note": "Edit the research note that was passed into review. No model was called.",
     "synthesis_extra": "Edit the journal text behind the assessment or send check in synthesis.json.",
 }

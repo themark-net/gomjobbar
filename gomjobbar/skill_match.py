@@ -384,8 +384,10 @@ def _journal_skills(journal: dict[str, Any]) -> list[dict[str, Any]]:
     for raw in _as_skill_dicts(journal.get("skills")):
         aliases = [str(item).strip() for item in (raw.get("aliases") or []) if str(item).strip()]
         add(str(raw.get("name") or ""), str(raw.get("category") or "technical"), str(raw.get("proficiency") or ""), aliases)
+    from .draft_sources import draft_visible
+
     for exp in journal.get("experiences") or []:
-        if not isinstance(exp, dict):
+        if not isinstance(exp, dict) or not draft_visible(exp):
             continue
         for raw in exp.get("skills") or []:
             if isinstance(raw, str):

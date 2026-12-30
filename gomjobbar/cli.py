@@ -516,6 +516,23 @@ def _draft_recovery(package: dict, status: str) -> str:
     )
 
 
+def _reject_bad_visibility(data: dict) -> int:
+    """Normalize visibility or refuse the write. Returns 1 when nothing was written."""
+    from .experience_schema import normalize_visibility_fields
+
+    errors = normalize_visibility_fields(data)
+    if not errors:
+        return 0
+    print("FAIL: visibility is not in the closed list.")
+    for err in errors:
+        print(f"  {err}")
+    print(
+        "Recovery: use public, resume, journal, or private, or leave visibility empty. "
+        "Nothing was written."
+    )
+    return 1
+
+
 def _journal_json_arg(raw: str) -> Any:
     """Parse inline JSON, or read it from a file when the value starts with @."""
     text = raw
@@ -1377,6 +1394,8 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
                 print("FAIL: the journal must be a JSON object.")
                 print("Recovery: pass a JSON object such as '{...}' or @file.json. Nothing was written.")
                 return 1
+            if _reject_bad_visibility(data):
+                return 1
             jb.update_journal(args.user, data)
             print(f"Journal for {args.user} updated.")
             wrote = True
@@ -1385,6 +1404,8 @@ def _dispatch_cli(argv: list[str] | None = None) -> int:
             if not isinstance(patch, dict):
                 print("FAIL: --merge needs a JSON object.")
                 print("Recovery: pass a JSON object such as '{...}' or @file.json. Nothing was written.")
+                return 1
+            if _reject_bad_visibility(patch):
                 return 1
             current = dict(jb.get_journal(args.user) or {})
             current.update(patch)

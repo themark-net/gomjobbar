@@ -522,8 +522,10 @@ def _match_journal_fact(ask_tokens: set[str], fp: str, journal: dict[str, Any]) 
                 "note": f"Draft from Skill · {name}",
                 "draft": f"Yes — {name} is in the journal.",
             }
+    from .draft_sources import draft_visible
+
     for i, exp in enumerate(journal.get("experiences") or []):
-        if not isinstance(exp, dict):
+        if not isinstance(exp, dict) or not draft_visible(exp):
             continue
         blob = " ".join(
             [

@@ -123,13 +123,19 @@ def offline_resume_from_experiences(
         "",
         "## Experience",
     ]
-    from .draft_sources import matching_answers, matching_roles, matching_skill_names
+    from .draft_sources import (
+        draft_visible,
+        matching_answers,
+        matching_projects,
+        matching_roles,
+        matching_skill_names,
+    )
 
     scoped = bool(job.get("description") or job.get("requirements"))
     experiences = matching_roles(j, job) if scoped else (j.get("experiences") or [])
     wrote_exp = False
     for exp in experiences:
-        if not isinstance(exp, dict):
+        if not isinstance(exp, dict) or not draft_visible(exp):
             continue
         etitle = str(exp.get("title") or "Role").strip() or "Role"
         ecompany = str(exp.get("company") or "").strip()
@@ -152,6 +158,20 @@ def offline_resume_from_experiences(
     if not wrote_exp:
         lines.append("_No matching roles for this posting._")
         lines.append("")
+    if scoped:
+        projects = matching_projects(j, job)
+    else:
+        projects = [row for row in (j.get("projects") or []) if isinstance(row, dict) and draft_visible(row)]
+    if projects:
+        lines.append("## Projects")
+        for proj in projects:
+            name = str(proj.get("name") or "Project").strip() or "Project"
+            lines.append(f"### {name}")
+            for key in ("summary", "situation", "action", "outcome"):
+                text = str(proj.get(key) or "").strip()
+                if text:
+                    lines.append(text)
+            lines.append("")
     skill_names = matching_skill_names(j, job) if scoped else []
     if not scoped:
         raw_skills = j.get("skills") or []
@@ -1047,7 +1067,14 @@ class GomJobbar:
         if raw := (journal.get("raw_text") or journal.get("raw_linkedin") or journal.get("raw_source")):
             parts.append("RAW SOURCE CONTEXT (use for accuracy):\n" + str(raw)[:2500])
 
-        for exp in journal.get("experiences", [])[:8]:
+        from .draft_sources import draft_visible
+
+        visible_exps = [
+            exp
+            for exp in (journal.get("experiences") or [])
+            if isinstance(exp, dict) and draft_visible(exp)
+        ]
+        for exp in visible_exps[:8]:
             title = exp.get("title", "")
             company = exp.get("company", "")
             achs = exp.get("achievements") or []

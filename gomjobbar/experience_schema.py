@@ -10,6 +10,7 @@ visibility. Existing journals without those fields still load.
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -86,6 +87,9 @@ def validate_experience_document(data: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
     if not isinstance(data, dict):
         return {"ok": False, "errors": ["document must be a JSON object"]}
+
+    data = copy.deepcopy(data)
+    errors.extend(normalize_visibility_fields(data))
 
     unknown = sorted(k for k in data if k not in _ALLOWED_TOP)
     if unknown:
@@ -266,6 +270,49 @@ def _check_depths(depths: list[Any], prefix: str) -> list[str]:
             allowed = ", ".join(sorted(DEPTHS))
             errors.append(f"{prefix}.depths[{index}]: unknown depth {depth!r} (allowed: {allowed})")
         errors.extend(_check_years(getattr(row, "years", None), f"{prefix}.depths[{index}].years"))
+    return errors
+
+
+def canonical_visibility(value: Any) -> tuple[str, str]:
+    """Return (stored value, error). Empty means unset. Case and space fold.
+
+    A non-string is rejected. Unknown text is rejected. The closed list is
+    the same one `_check_visibility` uses.
+    """
+    allowed = ", ".join(sorted(VISIBILITY))
+    if isinstance(value, str):
+        token = value.strip().casefold()
+        if not token:
+            return "", ""
+        if token in VISIBILITY:
+            return token, ""
+        return "", f"unknown visibility {value!r} (allowed: {allowed})"
+    return "", f"unknown visibility {value!r} (allowed: {allowed})"
+
+
+def normalize_visibility_fields(data: dict[str, Any]) -> list[str]:
+    """Fold visibility on experiences, projects, skills, and contexts.
+
+    Allowed values are rewritten in place. A bad value becomes empty so a
+    later shape check can continue, and the error is returned. Callers that
+    write the journal must refuse the write when this list is not empty.
+    """
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        return errors
+    for key in ("experiences", "projects", "skills", "contexts"):
+        rows = data.get(key)
+        if not isinstance(rows, list):
+            continue
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) or "visibility" not in row:
+                continue
+            stored, err = canonical_visibility(row.get("visibility"))
+            if err:
+                errors.append(f"{key}[{index}]: {err}")
+                row["visibility"] = ""
+                continue
+            row["visibility"] = stored
     return errors
 
 

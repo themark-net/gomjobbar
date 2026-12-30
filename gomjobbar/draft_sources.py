@@ -43,10 +43,14 @@ def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) ->
         "Use only these matching roles and saved answers.",
         "Do not invent other employers, projects, or skills.",
     ]
-    # Journal and private records stay out of model context (cover letters may
-    # only use resume/public facts). They still count for the restricted scan.
-    shown = [exp for exp in roles if _draft_visible(exp)]
-    projects = _matching_projects(journal, job)
+    # Journal and private records stay out of model context (drafts may only
+    # use resume/public facts). They still count for the restricted scan.
+    # `roles` here is every match. `shown` is the draftable subset. The scan
+    # must keep the full list: swapping in `shown` would let a private role
+    # with a restricted term through.
+    shown = [exp for exp in roles if draft_visible(exp)]
+    matched_projects = _matching_projects(journal, job, visible_only=False)
+    projects = [proj for proj in matched_projects if draft_visible(proj)][:4]
     if shown:
         lines.append("\nMatching roles:")
         for exp in shown:
@@ -65,26 +69,37 @@ def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) ->
             lines.append(f"- {answer['label']}: {answer['value']}")
     text = "\n".join(lines).strip()
     return {
-        "roles": roles,
+        "roles": shown,
         "answers": answers,
         "skills": skills,
         "text": text,
-        "restricted_source": model_input_restricted_source(roles, answers, skills),
+        "restricted_source": model_input_restricted_source(
+            roles, answers, skills, matched_projects
+        ),
     }
 
 
 def model_input_restricted_source(
-    roles: list[dict[str, Any]], answers: list[dict[str, str]], skills: list[str]
+    roles: list[dict[str, Any]],
+    answers: list[dict[str, str]],
+    skills: list[str],
+    projects: list[dict[str, Any]] | None = None,
 ) -> str:
     """Scan journal text before it can reach a model (Decision 0030).
 
-    Returns "model_input" when a matching role, skill, or saved answer is
-    restricted. Callers make no model call and stop with a recovery line.
+    Returns "model_input" when a matching role, project, skill, or saved
+    answer is restricted. Hidden records are included: a private role or
+    project still blocks, and no model call is made.
     """
     parts = [_role_line(exp) for exp in roles]
     parts.extend(_role_blob(exp) for exp in roles)
     parts.extend(skills)
     parts.extend(f"{row['label']}: {row['value']}" for row in answers)
+    for proj in projects or []:
+        if not isinstance(proj, dict):
+            continue
+        parts.append(_project_line(proj))
+        parts.append(_project_blob(proj))
     for part in parts:
         if part and text_has_banned_term(part):
             return "model_input"
@@ -133,7 +148,7 @@ def first_role_needing_sentence(journal: dict[str, Any] | None, job: dict[str, A
 
     Returns nothing when any matching role already has a description or an achievement.
     """
-    roles = matching_roles(journal or {}, job or {})
+    roles = [exp for exp in matching_roles(journal or {}, job or {}) if draft_visible(exp)]
     if not roles or any(not role_needs_sentence(exp) for exp in roles):
         return None
     return roles[0]
@@ -303,28 +318,57 @@ def _tokens(text: str) -> set[str]:
 _DRAFT_VISIBLE = frozenset({"", "resume", "public"})
 
 
-def _draft_visible(record: dict[str, Any]) -> bool:
-    return str(record.get("visibility") or "").strip().casefold() in _DRAFT_VISIBLE
+def draft_visible(record: dict[str, Any] | None) -> bool:
+    """True when a record may be drafted.
+
+    Resume, public, and unset stay visible. Journal and private stay out.
+    Surrounding space and case do not matter. A non-string visibility
+    (false, 0) is hidden. Missing visibility stays visible.
+    """
+    if not isinstance(record, dict):
+        return False
+    value = record.get("visibility")
+    if value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    return value.strip().casefold() in _DRAFT_VISIBLE
 
 
-def _matching_projects(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+def matching_projects(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
     """Resume/public projects that share words with the posting, best first."""
+    return [proj for proj in _matching_projects(journal, job, visible_only=False) if draft_visible(proj)]
+
+
+def _matching_projects(
+    journal: dict[str, Any], job: dict[str, Any], *, visible_only: bool
+) -> list[dict[str, Any]]:
+    """Projects that share words with the posting, best first.
+
+    The restricted scan passes visible_only=False so a private project can
+    still block. Draft text uses the visible subset.
+    """
     posting = _tokens(_posting_text(job)) - _STOP
     if not posting:
         return []
     ranked: list[tuple[int, dict[str, Any]]] = []
     for proj in journal.get("projects") or []:
-        if not isinstance(proj, dict) or not _draft_visible(proj):
+        if not isinstance(proj, dict):
             continue
-        blob = " ".join(
-            str(proj.get(key) or "")
-            for key in ("name", "summary", "scope", "situation", "action", "outcome")
-        )
-        overlap = _tokens(blob) & posting
+        if visible_only and not draft_visible(proj):
+            continue
+        overlap = _tokens(_project_blob(proj)) & posting
         if overlap:
             ranked.append((len(overlap), proj))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [proj for _, proj in ranked[:4]]
+    return [proj for _, proj in ranked]
+
+
+def _project_blob(proj: dict[str, Any]) -> str:
+    return " ".join(
+        str(proj.get(key) or "")
+        for key in ("name", "summary", "scope", "description", "situation", "action", "outcome")
+    )
 
 
 def _project_line(proj: dict[str, Any]) -> str:

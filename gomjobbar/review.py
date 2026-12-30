@@ -72,12 +72,19 @@ _FORMULAIC_OPENER = re.compile(
     r")\b"
 )
 _OUTCOME_LANGUAGE = re.compile(
-    r"(?i)\b(?:"
+    r"(?i)(?:"
+    r"\b(?:"
     r"outcome|result|resulted|results|as a result|so that|led to|"
     r"afterward|afterwards|unblocked|recovered|restored|shipped|"
-    r"because of (?:that|this)|which meant|ended up"
-    r")\b"
+    r"because of (?:that|this)|which meant|ended up|"
+    r"cleared|resolved|finished|delivered|launched|shortened|"
+    r"reduced|improved|increased|decreased|dropped|grew|saved"
+    r")\b|"
+    r"\bwithin\s+(?:a|one|two|three|\d+)\s+(?:day|days|week|weeks|month|months)\b"
+    r")"
 )
+# Common words in the ATS lexicon. A story that uses them is not a skill list.
+_SKILL_LIST_COMMON = frozenset({"security", "monitoring", "networking", "chef", "react"})
 _COPY_MIN = 20
 _DRAFT_FILES = ("tailored_resume.md", "cover_letter.md")
 _EVIDENCE_ROLE_KEYS = (
@@ -136,12 +143,26 @@ def _flatten_evidence(value: Any) -> list[str]:
     return [text] if text else []
 
 
+def _draft_row(row: Any) -> bool:
+    """Dict rows follow draft visibility. A bare string has no visibility to hide."""
+    from .draft_sources import draft_visible
+
+    if not isinstance(row, dict):
+        return True
+    return draft_visible(row)
+
+
 def _candidate_evidence_text(journal: dict[str, Any] | None) -> str:
-    """Candidate facts only. Mailbox leads, catches, applications, and timestamps stay out."""
+    """Candidate facts only. Mailbox leads, catches, applications, and timestamps stay out.
+
+    Journal and private experiences and projects are not evidence for a draft.
+    """
     journal = journal or {}
     parts: list[str] = []
     for row in journal.get("experiences") or []:
         if isinstance(row, dict):
+            if not _draft_row(row):
+                continue
             for key in _EVIDENCE_ROLE_KEYS:
                 parts.extend(_flatten_evidence(row.get(key)))
         elif row:
@@ -160,6 +181,8 @@ def _candidate_evidence_text(journal: dict[str, Any] | None) -> str:
             parts.append(str(row))
     for row in journal.get("projects") or []:
         if isinstance(row, dict):
+            if not _draft_row(row):
+                continue
             for key in _EVIDENCE_PROJECT_KEYS:
                 parts.extend(_flatten_evidence(row.get(key)))
         elif row:
@@ -219,7 +242,7 @@ def _candidate_employers(journal: dict[str, Any] | None) -> set[str]:
     journal = journal or {}
     for key in ("experiences", "projects"):
         for row in journal.get(key) or []:
-            if not isinstance(row, dict):
+            if not isinstance(row, dict) or not _draft_row(row):
                 continue
             for field in ("company", "organization", "employer"):
                 name = _employer_name(str(row.get(field) or ""))
@@ -317,15 +340,80 @@ def _cover_letter_shape_notes(
     notes: list[str] = []
     if _verbatim_copies(text, _copy_snippets(cv, journal)):
         notes.append("Warning: cover_letter.md copies resume or journal bullets.")
-    if _FORMULAIC_OPENER.search(text):
+    if _FORMULAIC_OPENER.search(_opening_paragraph(text)):
         notes.append("Warning: cover_letter.md opens with a stock application line.")
-    if len(find_lexicon_terms(text)) >= 4:
+    if _listed_tool_count(text) >= 4:
         notes.append("Warning: cover_letter.md reads as a list of skills or tools.")
-    if len(_NUM.findall(text)) >= 3:
+    if len(_metric_numbers(text)) >= 3:
         notes.append("Warning: cover_letter.md uses several numbers; metrics belong on the CV.")
     if text.strip() and not _OUTCOME_LANGUAGE.search(text):
         notes.append("Warning: cover_letter.md does not say what changed.")
     return notes
+
+
+def _opening_paragraph(text: str) -> str:
+    """First body paragraph. Titles, the offline stub line, and greetings are not the opening."""
+    for chunk in re.split(r"\n\s*\n", text or ""):
+        paragraph = chunk.strip()
+        if not paragraph or paragraph.startswith("#"):
+            continue
+        if paragraph.startswith("_") and paragraph.endswith("_"):
+            continue
+        first, _, rest = paragraph.partition("\n")
+        if re.fullmatch(
+            r"(?i)(?:(?:hello|hi|hey|dear)(?:\s+[^.!?,:\n]{1,60})?[,:]|to whom it may concern[,:]|hello|hi|hey)",
+            first.strip(),
+        ):
+            if rest.strip():
+                return rest.strip()
+            continue
+        return paragraph
+    return ""
+
+
+def _metric_numbers(text: str) -> list[str]:
+    """Numbers that read as metrics. Years, dates, and phone groups do not."""
+    masked = _DATE.sub(" ", text or "")
+
+    def drop_phone(match: re.Match[str]) -> str:
+        digits = re.sub(r"\D", "", match.group(0))
+        if 7 <= len(digits) <= 15:
+            return " "
+        return match.group(0)
+
+    masked = re.sub(r"\+?\d[\d\s().\-]{6,}\d", drop_phone, masked)
+    masked = re.sub(r"\b(?:19|20)\d{2}\b", " ", masked)
+    return _NUM.findall(masked)
+
+
+def _listed_tool_count(text: str) -> int:
+    """Curated tools inside a comma list or a run of short bullets.
+
+    security, monitoring, networking, chef, and react are ordinary words here.
+    """
+    regions: list[str] = []
+    for chunk in re.split(r"\n\s*\n", text or ""):
+        if chunk.count(",") >= 3:
+            regions.append(chunk)
+    bullets: list[str] = []
+
+    def flush() -> None:
+        if len(bullets) >= 4:
+            regions.append("\n".join(bullets))
+        bullets.clear()
+
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped[:1] in "-*" and len(stripped) <= 60:
+            bullets.append(stripped)
+        else:
+            flush()
+    flush()
+    best = 0
+    for region in regions:
+        terms = {name for name in find_lexicon_terms(region) if name not in _SKILL_LIST_COMMON}
+        best = max(best, len(terms))
+    return best
 
 
 def _append_shape_notes(

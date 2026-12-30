@@ -102,8 +102,10 @@ def _grounded(folded_resume: str, anchors: list[str]) -> dict[str, Any]:
 
 def _journal_anchors(journal: dict[str, Any]) -> list[str]:
     anchors: list[str] = []
+    from .draft_sources import draft_visible
+
     for exp in journal.get("experiences") or []:
-        if not isinstance(exp, dict):
+        if not isinstance(exp, dict) or not draft_visible(exp):
             continue
         for key in ("title", "company"):
             value = str(exp.get(key) or "").strip()

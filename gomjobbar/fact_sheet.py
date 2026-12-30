@@ -152,11 +152,20 @@ def extract_requirements(job: dict[str, Any]) -> list[str]:
 
 
 def collect_facts(journal: dict[str, Any]) -> list[_Fact]:
-    """Experience text, achievements, skill names, and evidence. Journal order."""
+    """Visible experience and project text, skill names, and evidence. Journal order.
+
+    Experiences and projects marked journal or private are not facts.
+    Unset visibility stays. A non-string visibility stays out.
+    """
+    from .draft_sources import draft_visible
+
     facts: list[_Fact] = []
     for exp in journal.get("experiences") or []:
-        if isinstance(exp, dict):
+        if isinstance(exp, dict) and draft_visible(exp):
             facts.extend(_experience_facts(exp))
+    for proj in journal.get("projects") or []:
+        if isinstance(proj, dict) and draft_visible(proj):
+            facts.extend(_project_facts(proj))
     raw_skills = journal.get("skills") or []
     if isinstance(raw_skills, list):
         for raw in raw_skills:
@@ -186,6 +195,15 @@ def _experience_facts(exp: dict[str, Any]) -> list[_Fact]:
         for raw in skills:
             name = raw.get("name") if isinstance(raw, dict) else raw
             _add_line(facts, str(name or ""))
+    for key in ("situation", "action", "outcome"):
+        _add_line(facts, str(exp.get(key) or ""))
+    return facts
+
+
+def _project_facts(proj: dict[str, Any]) -> list[_Fact]:
+    facts: list[_Fact] = []
+    for key in ("name", "summary", "situation", "action", "outcome"):
+        _add_line(facts, str(proj.get(key) or ""))
     return facts
 
 

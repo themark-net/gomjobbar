@@ -185,13 +185,15 @@ def split_required_preferred(text: str) -> tuple[str, str]:
 
 def _journal_blobs(journal: Dict[str, Any]) -> list[tuple[str, str]]:
     """(source, text) blobs for evidence lookup. Order = citation priority."""
+    from .draft_sources import draft_visible
+
     blobs: list[tuple[str, str]] = []
     for s in journal.get("skills", []) or []:
         name = s.get("name") if isinstance(s, dict) else s
         if name:
             blobs.append(("skill", str(name)))
     for exp in journal.get("experiences", []) or []:
-        if not isinstance(exp, dict):
+        if not isinstance(exp, dict) or not draft_visible(exp):
             continue
         bits = [
             exp.get("title") or "",
@@ -199,8 +201,23 @@ def _journal_blobs(journal: Dict[str, Any]) -> list[tuple[str, str]]:
             exp.get("description") or "",
             " ".join(exp.get("achievements") or []),
             " ".join(exp.get("skills") or []),
+            exp.get("situation") or "",
+            exp.get("action") or "",
+            exp.get("outcome") or "",
         ]
         blobs.append(("experience", " | ".join(b for b in bits if b)))
+    for proj in journal.get("projects", []) or []:
+        if not isinstance(proj, dict) or not draft_visible(proj):
+            continue
+        bits = [
+            proj.get("name") or "",
+            proj.get("summary") or "",
+            proj.get("scope") or "",
+            proj.get("situation") or "",
+            proj.get("action") or "",
+            proj.get("outcome") or "",
+        ]
+        blobs.append(("project", " | ".join(str(b) for b in bits if b)))
     for c in journal.get("raw_catches", []) or []:
         if not isinstance(c, dict):
             continue

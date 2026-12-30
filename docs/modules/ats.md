@@ -8,7 +8,7 @@
 
 ### What it does
 
-Keyword/ATS coverage of a job posting against the Experience Journal. Additive to the Gom-Jabbar 0–100 qualitative score. Never fabricates missing terms.
+Keyword/ATS coverage of a job posting against the Experience Journal. Additive to the Gom-Jabbar 0-100 qualitative score. Never fabricates missing terms. Evidence comes from visible experiences and projects (`resume`, `public`, or unset). Records marked `journal` or `private` are not quoted. A job term that appears only on a hidden record is still listed as missing, without that hidden text.
 
 ```bash
 uv run gomjobbar ats-audit <user> --job-url https://...
