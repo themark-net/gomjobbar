@@ -80,7 +80,8 @@ def build_offline_cover_letter(
             "The CV can list the facts. No outcome was invented."
         )
         lines.append("")
-    if gaps:
+    # Once a complete story is told, incomplete candidates are skipped quietly.
+    if gaps and not stories:
         lines.append("Missing story parts:")
         for gap in gaps:
             lines.append(f"- {_gap_note(gap)}")

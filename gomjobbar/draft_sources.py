@@ -43,12 +43,20 @@ def draft_context(journal: dict[str, Any] | None, job: dict[str, Any] | None) ->
         "Use only these matching roles and saved answers.",
         "Do not invent other employers, projects, or skills.",
     ]
-    if roles:
+    # Journal and private records stay out of model context (cover letters may
+    # only use resume/public facts). They still count for the restricted scan.
+    shown = [exp for exp in roles if _draft_visible(exp)]
+    projects = _matching_projects(journal, job)
+    if shown:
         lines.append("\nMatching roles:")
-        for exp in roles:
+        for exp in shown:
             lines.append(_role_line(exp))
-    else:
+    elif not projects:
         lines.append("\nNo journal role matches this posting.")
+    if projects:
+        lines.append("\nMatching projects:")
+        for proj in projects:
+            lines.append(_project_line(proj))
     if skills:
         lines.append("\nSkills already in the journal and named by the posting: " + ", ".join(skills))
     if answers:
@@ -252,9 +260,6 @@ def _role_line(exp: dict[str, Any]) -> str:
     title = str(exp.get("title") or "Role").strip()
     company = str(exp.get("company") or "").strip()
     header = title + (f" at {company}" if company else "")
-    visibility = str(exp.get("visibility") or "").strip()
-    if visibility:
-        header = f"{header} [visibility: {visibility}]"
     story = [
         f"{key}: {text}"
         for key in ("situation", "action", "outcome")
@@ -293,3 +298,45 @@ def _posting_text(job: dict[str, Any]) -> str:
 
 def _tokens(text: str) -> set[str]:
     return set(_WORD.findall((text or "").lower()))
+
+
+_DRAFT_VISIBLE = frozenset({"", "resume", "public"})
+
+
+def _draft_visible(record: dict[str, Any]) -> bool:
+    return str(record.get("visibility") or "").strip().casefold() in _DRAFT_VISIBLE
+
+
+def _matching_projects(journal: dict[str, Any], job: dict[str, Any]) -> list[dict[str, Any]]:
+    """Resume/public projects that share words with the posting, best first."""
+    posting = _tokens(_posting_text(job)) - _STOP
+    if not posting:
+        return []
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    for proj in journal.get("projects") or []:
+        if not isinstance(proj, dict) or not _draft_visible(proj):
+            continue
+        blob = " ".join(
+            str(proj.get(key) or "")
+            for key in ("name", "summary", "scope", "situation", "action", "outcome")
+        )
+        overlap = _tokens(blob) & posting
+        if overlap:
+            ranked.append((len(overlap), proj))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return [proj for _, proj in ranked[:4]]
+
+
+def _project_line(proj: dict[str, Any]) -> str:
+    name = str(proj.get("name") or "Project").strip() or "Project"
+    story = [
+        f"{key}: {text}"
+        for key in ("situation", "action", "outcome")
+        if (text := str(proj.get(key) or "").strip())
+    ]
+    parts = ["; ".join(story).rstrip(".")] if story else []
+    summary = str(proj.get("summary") or "").strip().rstrip(".")
+    if summary:
+        parts.append(summary)
+    body = ". ".join(parts) + ("." if parts else "")
+    return f"• {name}: {body}" if body else f"• {name}"

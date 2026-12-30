@@ -242,3 +242,53 @@ def test_review_warns_on_a_fact_list_and_still_flags_invented_facts(tmp_path, mo
     assert "99%" in flagged
     assert all(edit.get("new_string") is None for edit in report["edits"])
     assert not (art / "cover_letter.revised.md").exists()
+
+
+def test_complete_story_is_not_followed_by_gap_questions_for_plain_roles(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _offline(monkeypatch)
+    plain = {
+        "title": "Systems Engineer",
+        "company": "OtherCo",
+        "start_date": "2018-01",
+        "description": "Ran the platform release queue.",
+        "achievements": ["Maintained the handoff for the release queue."],
+    }
+    _resume, letter = _tailor(
+        {"name": "Alex Example", "experiences": [_experience(), plain]}, tmp_path
+    )
+    assert OUTCOME in letter
+    assert "Missing story parts" not in letter
+    assert "Questions for you" not in letter
+    assert "Maintained the handoff" not in letter
+
+
+def test_model_context_drops_private_roles_and_carries_project_stories() -> None:
+    from gomjobbar.draft_sources import draft_context
+
+    private = _experience(
+        company="Shadow Shop",
+        visibility="private",
+        situation=PRIVATE_SITUATION,
+        outcome="Nobody outside Shadow Shop heard about the queue.",
+    )
+    project = {
+        "name": "Lab handoff notes",
+        "summary": "A short note.",
+        "situation": PROJECT_SITUATION,
+        "action": PROJECT_ACTION,
+        "outcome": PROJECT_OUTCOME,
+        "visibility": "public",
+    }
+    hidden_project = dict(project, name="Quiet Annex notes", visibility="journal", situation=JOURNAL_ONLY)
+    text = draft_context(
+        {"experiences": [private, _experience()], "projects": [project, hidden_project]}, JOB
+    )["text"]
+    assert SITUATION in text
+    assert PROJECT_OUTCOME in text
+    assert "Shadow Shop" not in text
+    assert PRIVATE_SITUATION not in text
+    assert "Quiet Annex" not in text
+    assert JOURNAL_ONLY not in text
+    assert "questions.." not in text and "note.." not in text
